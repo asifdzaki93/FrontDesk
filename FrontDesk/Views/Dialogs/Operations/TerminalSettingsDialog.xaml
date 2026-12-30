@@ -1,0 +1,375 @@
+<ContentDialog
+    x:Class="FrontDesk.Views.Dialogs.TerminalSettingsDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Pengaturan Terminal &amp; Printer"
+    PrimaryButtonText="Simpan Pengaturan"
+    CloseButtonText="Tutup"
+    DefaultButton="Primary"
+    IsPrimaryButtonEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+    PrimaryButtonClick="OnPrimaryButtonClick">
+
+    <!--  4-Tab SelectorBar: Semua profil printer & aturan langsung terlihat tanpa scroll  -->
+    <StackPanel Width="{StaticResource WideDialogWidth}" Spacing="10">
+        <ProgressBar
+            Height="3"
+            IsIndeterminate="True"
+            Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+        <SelectorBar x:Name="SettingsSelectorBar">
+            <SelectorBarItem Text="Thermal Struk [Alt+1]" AccessKey="1" IsSelected="True">
+                <SelectorBarItem.Icon><FontIcon Glyph="&#xE749;" /></SelectorBarItem.Icon>
+            </SelectorBarItem>
+            <SelectorBarItem Text="Label &amp; Dokumen [Alt+2]" AccessKey="2">
+                <SelectorBarItem.Icon><FontIcon Glyph="&#xE8EC;" /></SelectorBarItem.Icon>
+            </SelectorBarItem>
+            <SelectorBarItem Text="Laci Kasir [Alt+3]" AccessKey="3">
+                <SelectorBarItem.Icon><FontIcon Glyph="&#xE8D7;" /></SelectorBarItem.Icon>
+            </SelectorBarItem>
+            <SelectorBarItem Text="Tampilan &amp; Aturan [Alt+4]" AccessKey="4">
+                <SelectorBarItem.Icon><FontIcon Glyph="&#xE713;" /></SelectorBarItem.Icon>
+            </SelectorBarItem>
+        </SelectorBar>
+
+        <Grid MinHeight="255">
+            <!--  TAB 1: THERMAL STRUK  -->
+            <Border x:Name="PrinterTabPanel" Padding="14" Style="{StaticResource SubtleCardStyle}">
+                <StackPanel Spacing="10">
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.35*" />
+                            <ColumnDefinition Width="1*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="3">
+                            <TextBox
+                                Header="Alamat Server API"
+                                PlaceholderText="http://localhost:5050"
+                                Text="{x:Bind ViewModel.ApiBaseUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock
+                                Style="{StaticResource FormErrorTextStyle}"
+                                Text="{x:Bind ViewModel.ApiUrlError, Mode=OneWay}"
+                                Visibility="{x:Bind ViewModel.ApiUrlError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
+                        </StackPanel>
+                        <ComboBox
+                            x:Name="ReceiptTransportCombo"
+                            Grid.Column="1"
+                            HorizontalAlignment="Stretch"
+                            Header="Metode Koneksi Struk"
+                            SelectionChanged="OnReceiptTransportChanged">
+                            <ComboBoxItem Content="Windows Spooler (USB / Driver)" />
+                            <ComboBoxItem Content="Port Langsung (COM / LPT)" />
+                            <ComboBoxItem Content="Jaringan LAN (TCP Port 9100)" />
+                        </ComboBox>
+                    </Grid>
+
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.45*" />
+                            <ColumnDefinition Width="0.9*" />
+                            <ColumnDefinition Width="0.6*" />
+                            <ColumnDefinition Width="0.55*" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox
+                            x:Name="PrinterCombo"
+                            HorizontalAlignment="Stretch"
+                            Header="Printer Thermal Windows"
+                            IsEditable="True"
+                            ItemsSource="{x:Bind ViewModel.InstalledPrinters}"
+                            Text="{x:Bind ViewModel.PrinterName, Mode=TwoWay}" />
+                        <TextBox
+                            x:Name="ReceiptPortBox"
+                            HorizontalAlignment="Stretch"
+                            Header="Port (COM1 / LPT1)"
+                            PlaceholderText="LPT1 / COM1"
+                            Visibility="Collapsed" />
+                        <Grid x:Name="ReceiptTcpGrid" ColumnSpacing="6" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="72" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="ReceiptHostBox" Header="IP Printer LAN" PlaceholderText="192.168.1.50" />
+                            <NumberBox x:Name="ReceiptTcpPortBox" Grid.Column="1" Header="Port" Minimum="1" Maximum="65535" Value="9100" />
+                        </Grid>
+
+                        <ComboBox
+                            Grid.Column="1"
+                            HorizontalAlignment="Stretch"
+                            Header="Lebar Kertas"
+                            ItemsSource="{x:Bind ViewModel.PaperSizeOptions}"
+                            SelectedIndex="{x:Bind ViewModel.SelectedPaperSizeIndex, Mode=TwoWay}" />
+                        <NumberBox
+                            x:Name="ReceiptFeedBox"
+                            Grid.Column="2"
+                            Header="Feed Baris"
+                            Minimum="0"
+                            Maximum="10"
+                            SpinButtonPlacementMode="Compact"
+                            Value="2" />
+                        <NumberBox
+                            x:Name="ReceiptCopiesBox"
+                            Grid.Column="3"
+                            Header="Rangkap"
+                            Minimum="1"
+                            Maximum="5"
+                            SpinButtonPlacementMode="Compact"
+                            Value="1" />
+                    </Grid>
+
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <CheckBox Content="Konfirmasi Sebelum Cetak" IsChecked="{x:Bind ViewModel.PrinterConfirm, Mode=TwoWay}" />
+                        <CheckBox x:Name="ReceiptAutoCutCheck" Grid.Column="1" Content="Potong Kertas Otomatis" IsChecked="True" />
+                        <Button Grid.Column="2" Click="OnTestReceiptClick" Content="Test Print Struk" />
+                    </Grid>
+
+                    <TextBlock
+                        x:Name="PrinterStatusHint"
+                        FontSize="11.5"
+                        Foreground="{ThemeResource ChartAxisTextBrush}"
+                        Text="Profil printer disimpan per komputer dan dipakai bersama FrontDesk &amp; BackOffice." />
+                </StackPanel>
+            </Border>
+
+            <!--  TAB 2: LABEL & DOKUMEN (2 KOLOM BERDAMPINGAN, 0 SCROLL)  -->
+            <Grid x:Name="LabelDocTabPanel" ColumnSpacing="12" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.15*" />
+                    <ColumnDefinition Width="1*" />
+                </Grid.ColumnDefinitions>
+
+                <!--  Kiri: Printer Label / Barcode  -->
+                <Border Padding="14" Style="{StaticResource SubtleCardStyle}">
+                    <StackPanel Spacing="9">
+                        <TextBlock FontSize="13" FontWeight="SemiBold" Text="Printer Label &amp; Barcode" />
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.1*" />
+                                <ColumnDefinition Width="1*" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox
+                                x:Name="LabelProtocolCombo"
+                                HorizontalAlignment="Stretch"
+                                Header="Bahasa / Mode Cetak"
+                                SelectionChanged="OnLabelProtocolChanged">
+                                <ComboBoxItem Content="PDF via Driver Windows" />
+                                <ComboBoxItem Content="RAW TSPL (Xprinter / TSC)" />
+                                <ComboBoxItem Content="RAW ZPL (Zebra)" />
+                            </ComboBox>
+                            <ComboBox
+                                x:Name="LabelTransportCombo"
+                                Grid.Column="1"
+                                HorizontalAlignment="Stretch"
+                                Header="Koneksi Label"
+                                SelectionChanged="OnLabelTransportChanged">
+                                <ComboBoxItem Content="Windows Spooler" />
+                                <ComboBoxItem Content="Port COM / LPT" />
+                                <ComboBoxItem Content="LAN TCP 9100" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Grid>
+                            <ComboBox
+                                x:Name="LabelPrinterCombo"
+                                HorizontalAlignment="Stretch"
+                                Header="Nama Printer Label"
+                                IsEditable="True"
+                                ItemsSource="{x:Bind ViewModel.InstalledPrinters}" />
+                            <TextBox
+                                x:Name="LabelPortBox"
+                                Header="Port Label (COM/LPT)"
+                                PlaceholderText="LPT1 / COM2"
+                                Visibility="Collapsed" />
+                            <Grid x:Name="LabelTcpGrid" ColumnSpacing="6" Visibility="Collapsed">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="72" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="LabelHostBox" Header="IP Printer Label" PlaceholderText="192.168.1.60" />
+                                <NumberBox x:Name="LabelTcpPortBox" Grid.Column="1" Header="Port" Minimum="1" Maximum="65535" Value="9100" />
+                            </Grid>
+                        </Grid>
+
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.35*" />
+                                <ColumnDefinition Width="0.8*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox
+                                x:Name="LabelPresetCombo"
+                                HorizontalAlignment="Stretch"
+                                Header="Ukuran / Preset Stiker">
+                                <ComboBoxItem Tag="a4_3x8" Content="A4 3×8 (70×37 mm)" />
+                                <ComboBoxItem Tag="a4_3x7" Content="A4 3×7 (70×42.4 mm)" />
+                                <ComboBoxItem Tag="a4_4x10" Content="A4 4×10 (52.5×29.7 mm)" />
+                                <ComboBoxItem Tag="roll_1c_58x40" Content="Roll 1 Kolom 58×40 mm" />
+                                <ComboBoxItem Tag="roll_1c_50x30" Content="Roll 1 Kolom 50×30 mm" />
+                                <ComboBoxItem Tag="roll_1c_40x30" Content="Roll 1 Kolom 40×30 mm" />
+                                <ComboBoxItem Tag="roll_2c_40x30" Content="Roll 2 Kolom 40×30 mm" />
+                                <ComboBoxItem Tag="roll_2c_35x22" Content="Roll 2 Kolom 35×22 mm" />
+                                <ComboBoxItem Tag="roll_3c_33x15" Content="Roll 3 Kolom 33×15 mm" />
+                            </ComboBox>
+                            <ComboBox
+                                x:Name="LabelDpiCombo"
+                                Grid.Column="1"
+                                HorizontalAlignment="Stretch"
+                                Header="DPI">
+                                <ComboBoxItem Tag="203" Content="203 DPI" />
+                                <ComboBoxItem Tag="300" Content="300 DPI" />
+                            </ComboBox>
+                            <Button
+                                Grid.Column="2"
+                                VerticalAlignment="Bottom"
+                                Click="OnTestLabelClick"
+                                Content="Test Label" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!--  Kanan: Printer Dokumen (A4 / A5 / Surat Jalan / PDF)  -->
+                <Border Grid.Column="1" Padding="14" Style="{StaticResource SubtleCardStyle}">
+                    <StackPanel Spacing="9">
+                        <TextBlock FontSize="13" FontWeight="SemiBold" Text="Printer Dokumen &amp; Surat Jalan" />
+                        <ComboBox
+                            x:Name="DocPrinterCombo"
+                            HorizontalAlignment="Stretch"
+                            Header="Printer Dokumen (Inkjet / Laser / Dot Matrix)"
+                            IsEditable="True"
+                            ItemsSource="{x:Bind ViewModel.InstalledPrinters}" />
+
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.3*" />
+                                <ColumnDefinition Width="0.7*" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox
+                                x:Name="DocPaperCombo"
+                                HorizontalAlignment="Stretch"
+                                Header="Ukuran Kertas Default">
+                                <ComboBoxItem Content="A4 (210×297 mm)" />
+                                <ComboBoxItem Content="A5 (148×210 mm)" />
+                                <ComboBoxItem Content="1/2 Letter (215.9×139.7 mm)" />
+                                <ComboBoxItem Content="1/4 Letter (107.9×139.7 mm)" />
+                            </ComboBox>
+                            <NumberBox
+                                x:Name="DocCopiesBox"
+                                Grid.Column="1"
+                                Header="Rangkap"
+                                Minimum="1"
+                                Maximum="10"
+                                SpinButtonPlacementMode="Compact"
+                                Value="1" />
+                        </Grid>
+
+                        <CheckBox
+                            x:Name="DocFallbackOpenCheck"
+                            Content="Buka PDF jika cetak senyap gagal"
+                            IsChecked="True" />
+
+                        <Button
+                            HorizontalAlignment="Left"
+                            Click="OnTestDocClick"
+                            Content="Cek Printer Dokumen" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!--  TAB 3: LACI KASIR  -->
+            <Border x:Name="DrawerTabPanel" Padding="14" Style="{StaticResource SubtleCardStyle}" Visibility="Collapsed">
+                <StackPanel Spacing="10">
+                    <CheckBox
+                        Content="Buka laci lewat printer thermal struk (kabel RJ11)"
+                        IsChecked="{x:Bind ViewModel.CashierPrinterUsb, Mode=TwoWay}" />
+
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="1.4*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox
+                            Header="Port Laci Terpisah (non-RJ11)"
+                            PlaceholderText="USB1 / COM1 / LPT1"
+                            Text="{x:Bind ViewModel.PortCashDrawer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <StackPanel Grid.Column="1" Spacing="3">
+                            <TextBox
+                                Header="Kode Buka Laci"
+                                PlaceholderText="27,112,0,64,240"
+                                ToolTipService.ToolTip="Kode angka pulsa pembuka laci dipisahkan koma (standar: 27,112,0,64,240)"
+                                Text="{x:Bind ViewModel.DrawerCodeCsv, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock
+                                Style="{StaticResource FormErrorTextStyle}"
+                                Text="{x:Bind ViewModel.DrawerCodeError, Mode=OneWay}"
+                                Visibility="{x:Bind ViewModel.DrawerCodeError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock
+                        FontSize="12"
+                        Foreground="{ThemeResource ChartAxisTextBrush}"
+                        Text="Standar laci kasir thermal umumnya memakai kode 27,112,0,64,240." />
+
+                    <Button
+                        HorizontalAlignment="Left"
+                        Command="{x:Bind ViewModel.TestDrawerCommand}"
+                        Content="Test Buka Laci" />
+                </StackPanel>
+            </Border>
+
+            <!--  TAB 4: TAMPILAN & ATURAN KASIR  -->
+            <Border x:Name="RulesTabPanel" Padding="14" Style="{StaticResource SubtleCardStyle}" Visibility="Collapsed">
+                <StackPanel Spacing="10">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.2*" />
+                            <ColumnDefinition Width="1*" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox
+                            HorizontalAlignment="Stretch"
+                            Header="Skala Jarak Pandang Layar"
+                            ItemsSource="{x:Bind ViewModel.DisplayScaleOptions}"
+                            SelectedIndex="{x:Bind ViewModel.SelectedDisplayScaleIndex, Mode=TwoWay}" />
+                        <ToggleSwitch
+                            Grid.Column="1"
+                            Header="Mode Layar Sentuh"
+                            IsOn="{x:Bind ViewModel.TouchMode, Mode=TwoWay}"
+                            OffContent="Keyboard &amp; Scanner"
+                            OnContent="Layar Sentuh &amp; Numpad" />
+                    </Grid>
+
+                    <Grid ColumnSpacing="10" RowSpacing="4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <CheckBox Content="Gabung Qty Barang Sama" IsChecked="{x:Bind ViewModel.TambahJmlBrgSama, Mode=TwoWay}" />
+                        <CheckBox Grid.Column="1" Content="Blokir Harga Jual &lt; Modal" IsChecked="{x:Bind ViewModel.HargaLbhRendah, Mode=TwoWay}" />
+                        <CheckBox Grid.Row="1" Content="Buka Layar Pelanggan Otomatis" IsChecked="{x:Bind ViewModel.DualScreenEnabled, Mode=TwoWay}" />
+                        <CheckBox Grid.Row="1" Grid.Column="1" Content="Wajib Supervisor saat Retur" IsChecked="{x:Bind ViewModel.AlertRetur, Mode=TwoWay}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <InfoBar
+            IsClosable="False"
+            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+            Severity="Error"
+            Visibility="{x:Bind ViewModel.HasError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+        <InfoBar
+            IsClosable="False"
+            IsOpen="{x:Bind ViewModel.HasInfo, Mode=OneWay}"
+            Message="{x:Bind ViewModel.InfoMessage, Mode=OneWay}"
+            Severity="Success"
+            Visibility="{x:Bind ViewModel.HasInfo, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+    </StackPanel>
+</ContentDialog>

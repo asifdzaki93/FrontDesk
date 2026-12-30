@@ -1,0 +1,167 @@
+<Page
+    x:Class="FrontDesk.Views.LoginPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="Transparent">
+    <Grid Padding="24">
+        <Border
+            Width="440"
+            Padding="32"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Style="{StaticResource CardContainerStyle}">
+            <StackPanel Spacing="16">
+                <!--  Brand Header  -->
+                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <Image
+                        x:Name="BrandLogoImage"
+                        Width="44"
+                        Height="44" />
+                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                        <TextBlock
+                            Style="{StaticResource SubtitleTextBlockStyle}"
+                            Text="SIMPOS FrontDesk" />
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="Masuk sebagai Kasir untuk memulai transaksi POS" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!--  Native WinUI 3 InfoBadge API Status Card  -->
+                <Border Style="{StaticResource SubtleCardStyle}" Padding="12,8">
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <InfoBadge
+                            VerticalAlignment="Center"
+                            Style="{StaticResource SuccessDotInfoBadgeStyle}"
+                            Visibility="{x:Bind ViewModel.IsApiOnline, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <InfoBadge
+                            VerticalAlignment="Center"
+                            Style="{StaticResource CriticalDotInfoBadgeStyle}"
+                            Visibility="{x:Bind ViewModel.IsApiOnline, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}" />
+
+                        <TextBlock
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            FontSize="12"
+                            Text="{x:Bind ViewModel.ApiStatusText, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+
+                        <Button
+                            Grid.Column="2"
+                            Padding="10,4"
+                            Command="{x:Bind ViewModel.CheckHealthCommand}"
+                            Content="Cek"
+                            FontSize="12"
+                            AutomationProperties.Name="Cek koneksi server API" />
+                    </Grid>
+                </Border>
+
+                <!--  Server Settings Expander  -->
+                <Expander
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Header="Pengaturan Server"
+                    IsExpanded="{x:Bind ViewModel.IsServerSettingsExpanded, Mode=TwoWay}">
+                    <StackPanel Spacing="4">
+                        <TextBox
+                            Header="Server API URL"
+                            PlaceholderText="http://localhost:5050"
+                            Text="{x:Bind ViewModel.ApiBaseUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock
+                            Style="{StaticResource FormErrorTextStyle}"
+                            Text="{x:Bind ViewModel.ApiBaseUrlError, Mode=OneWay}"
+                            Visibility="{x:Bind ViewModel.ApiBaseUrlError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
+                    </StackPanel>
+                </Expander>
+
+                <!--  Credentials Form  -->
+                <StackPanel Spacing="4">
+                    <TextBox
+                        x:Name="UsrIdBox"
+                        Header="User ID Kasir"
+                        PlaceholderText="admin / kasir1"
+                        Text="{x:Bind ViewModel.UsrId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock
+                        Style="{StaticResource FormErrorTextStyle}"
+                        Text="{x:Bind ViewModel.UsrIdError, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.UsrIdError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
+                </StackPanel>
+
+                <StackPanel Spacing="4">
+                    <PasswordBox
+                        x:Name="PwdBox"
+                        Header="Password"
+                        Password="{x:Bind ViewModel.Password, Mode=TwoWay}"
+                        KeyDown="PwdBox_KeyDown"
+                        PlaceholderText="Masukkan password..." />
+                    <TextBlock
+                        Style="{StaticResource FormErrorTextStyle}"
+                        Text="{x:Bind ViewModel.PasswordError, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.PasswordError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
+                </StackPanel>
+
+                <!--  Error Summary InfoBar  -->
+                <InfoBar
+                    IsClosable="False"
+                    IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                    Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                    Severity="Error"
+                    Visibility="{x:Bind ViewModel.HasError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                <!--  Submit CTA  -->
+                <Button
+                    Height="42"
+                    HorizontalAlignment="Stretch"
+                    Command="{x:Bind ViewModel.LoginCommand}"
+                    FontSize="14"
+                    FontWeight="SemiBold"
+                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                    Style="{StaticResource AccentButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ProgressRing
+                            Width="16"
+                            Height="16"
+                            IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                            Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <TextBlock Text="Masuk Kasir" />
+                    </StackPanel>
+                </Button>
+
+                <!--  Secondary Utilities  -->
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button
+                        Grid.Column="0"
+                        HorizontalAlignment="Stretch"
+                        Command="{x:Bind ViewModel.ToggleThemeCommand}"
+                        AutomationProperties.Name="Ganti Tema Terang atau Gelap">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="13" Glyph="&#xE793;" />
+                            <TextBlock FontSize="12" Text="Ganti Tema" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        Grid.Column="1"
+                        HorizontalAlignment="Stretch"
+                        Command="{x:Bind ViewModel.OpenTouchKeyboardCommand}"
+                        AutomationProperties.Name="Buka Keyboard Layar Sentuh">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon FontSize="13" Glyph="&#xE765;" />
+                            <TextBlock FontSize="12" Text="Keyboard Layar" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Page>

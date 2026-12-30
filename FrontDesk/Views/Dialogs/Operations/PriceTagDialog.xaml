@@ -1,0 +1,132 @@
+<ContentDialog
+    x:Class="FrontDesk.Views.Dialogs.PriceTagDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:FrontDesk.Core.ViewModels.Dialogs"
+    Title="Cetak Price Tag / Label Barcode"
+    PrimaryButtonText="Cetak Label"
+    SecondaryButtonText="Simpan PDF"
+    CloseButtonText="Tutup"
+    DefaultButton="Primary"
+    PrimaryButtonClick="OnPrimaryButtonClick"
+    SecondaryButtonClick="OnSecondaryButtonClick">
+
+    <Grid
+        Width="{StaticResource WideDialogWidth}"
+        Height="{StaticResource CompactDialogMaxHeight}"
+        RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox
+                x:Name="SearchBox"
+                PlaceholderText="Cari barang untuk cetak label rak atau barcode..."
+                Text="{x:Bind ViewModel.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <Button
+                Grid.Column="1"
+                Command="{x:Bind ViewModel.SearchCommand}"
+                Content="Cari"
+                Style="{StaticResource SuccessButtonStyle}" />
+        </Grid>
+
+        <ProgressBar
+            Grid.Row="1"
+            Height="3"
+            IsIndeterminate="True"
+            Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+        <Grid Grid.Row="2" ColumnSpacing="14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.35*" />
+                <ColumnDefinition Width="1*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Padding="2" Style="{StaticResource CardContainerStyle}">
+                <ListView
+                    x:Name="ItemsListView"
+                    ItemContainerStyle="{StaticResource StretchListViewItemStyle}"
+                    ItemsSource="{x:Bind ViewModel.Results}"
+                    SelectedItem="{x:Bind ViewModel.SelectedItem, Mode=TwoWay}">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PriceTagItemRowVm">
+                            <Border Style="{StaticResource SelectableListRowBorderStyle}">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock FontWeight="SemiBold" Text="{x:Bind NamaBarang}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock FontSize="11.5" Foreground="{ThemeResource ChartAxisTextBrush}" Text="{x:Bind MetaText}" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" FontSize="13.5" FontWeight="Bold" Style="{StaticResource PosNumericTextStyle}" Text="{x:Bind HargaText}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </Border>
+
+            <StackPanel Grid.Column="1" Spacing="10">
+                <Border Style="{StaticResource PaperReceiptCardStyle}" Padding="14">
+                    <StackPanel Spacing="4">
+                        <TextBlock FontSize="10" FontWeight="Bold" Foreground="{ThemeResource PaperTextBrush}" Text="PREVIEW LABEL" />
+                        <TextBlock FontSize="14.5" FontWeight="Bold" Foreground="{ThemeResource PaperTextBrush}" Text="{x:Bind ViewModel.TagNameText, Mode=OneWay}" TextWrapping="Wrap" />
+                        <TextBlock FontSize="11.5" Foreground="{ThemeResource PaperTextBrush}" Text="{x:Bind ViewModel.TagCodeText, Mode=OneWay}" />
+                        <TextBlock FontSize="24" FontWeight="Bold" Foreground="{ThemeResource PaperTextBrush}" Typography.NumeralAlignment="Tabular" Text="{x:Bind ViewModel.TagPriceText, Mode=OneWay}" />
+                    </StackPanel>
+                </Border>
+
+                <ComboBox x:Name="TemplateCombo" HorizontalAlignment="Stretch" Header="Jenis Label">
+                    <ComboBoxItem Tag="pricetag_normal" Content="Price Tag Rak (Standar)" IsSelected="True" />
+                    <ComboBoxItem Tag="pricetag_compact" Content="Price Tag Rak (Ringkas)" />
+                    <ComboBoxItem Tag="pricetag_promo" Content="Price Tag Promosi" />
+                    <ComboBoxItem Tag="barcode_label" Content="Stiker Barcode Barang" />
+                </ComboBox>
+
+                <StackPanel Spacing="4">
+                    <NumberBox
+                        Header="Jumlah Label Dicetak"
+                        Minimum="1"
+                        Maximum="100"
+                        SpinButtonPlacementMode="Compact"
+                        Value="{x:Bind ViewModel.CopiesDouble, Mode=TwoWay}" />
+                    <TextBlock
+                        Style="{StaticResource FormErrorTextStyle}"
+                        Text="{x:Bind ViewModel.CopiesError, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.CopiesError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
+                </StackPanel>
+
+                <TextBlock
+                    x:Name="TargetPrinterHint"
+                    FontSize="11.5"
+                    Foreground="{ThemeResource ChartAxisTextBrush}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+        </Grid>
+
+        <StackPanel Grid.Row="3" Spacing="4">
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                Severity="Error"
+                Visibility="{x:Bind ViewModel.HasError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasInfo, Mode=OneWay}"
+                Message="{x:Bind ViewModel.InfoMessage, Mode=OneWay}"
+                Severity="Success"
+                Visibility="{x:Bind ViewModel.HasInfo, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+        </StackPanel>
+    </Grid>
+</ContentDialog>

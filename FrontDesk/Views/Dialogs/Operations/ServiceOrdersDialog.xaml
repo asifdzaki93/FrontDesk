@@ -1,0 +1,298 @@
+<ContentDialog
+    x:Class="FrontDesk.Views.Dialogs.ServiceOrdersDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:FrontDesk.Core.ViewModels.Dialogs"
+    Title="Jasa / Service &amp; Cicilan"
+    CloseButtonText="Tutup">
+
+    <Grid
+        Width="{StaticResource ExtraWideDialogWidth}"
+        Height="{StaticResource StandardDialogContentHeight}"
+        RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Spacing="4">
+            <InfoBar
+                IsClosable="True"
+                IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                Severity="Error"
+                Visibility="{x:Bind ViewModel.HasError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+            <InfoBar
+                IsClosable="True"
+                IsOpen="{x:Bind ViewModel.HasInfo, Mode=OneWay}"
+                Message="{x:Bind ViewModel.InfoMessage, Mode=OneWay}"
+                Severity="Success"
+                Visibility="{x:Bind ViewModel.HasInfo, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+        </StackPanel>
+
+        <SelectorBar x:Name="ServiceSelectorBar" Grid.Row="1">
+            <SelectorBarItem Text="Service Baru [Alt+1]" AccessKey="1" IsSelected="True">
+                <SelectorBarItem.Icon><FontIcon Glyph="&#xE90F;" /></SelectorBarItem.Icon>
+            </SelectorBarItem>
+            <SelectorBarItem Text="Daftar Service [Alt+2]" AccessKey="2">
+                <SelectorBarItem.Icon><FontIcon Glyph="&#xE8FD;" /></SelectorBarItem.Icon>
+            </SelectorBarItem>
+            <SelectorBarItem Text="Cicilan Service [Alt+3]" AccessKey="3">
+                <SelectorBarItem.Icon><FontIcon Glyph="&#xE9D9;" /></SelectorBarItem.Icon>
+            </SelectorBarItem>
+        </SelectorBar>
+
+        <ProgressBar
+            Grid.Row="2"
+            Height="3"
+            IsIndeterminate="True"
+            Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+        <Grid Grid.Row="3">
+            <!--  TAB 1: FORM PADAT 3-4 KOLOM (0 SCROLL)  -->
+            <StackPanel x:Name="NewOrderTabPanel" Spacing="12">
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.6*" />
+                        <ColumnDefinition Width="0.9*" />
+                        <ColumnDefinition Width="1.4*" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox
+                        x:Name="ServiceCatalogCombo"
+                        HorizontalAlignment="Stretch"
+                        DisplayMemberPath="DisplayLabel"
+                        Header="Jenis Jasa / Service"
+                        ItemsSource="{x:Bind ViewModel.ServiceCatalog}"
+                        SelectedItem="{x:Bind ViewModel.SelectedService, Mode=TwoWay}" />
+                    <TextBox
+                        Grid.Column="1"
+                        Header="Kode Member"
+                        Text="{x:Bind ViewModel.CustomerCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBox
+                        Grid.Column="2"
+                        Header="Nama Pelanggan"
+                        Text="{x:Bind ViewModel.CustomerName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                </Grid>
+
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*" />
+                        <ColumnDefinition Width="0.7*" />
+                        <ColumnDefinition Width="1*" />
+                        <ColumnDefinition Width="1.1*" />
+                    </Grid.ColumnDefinitions>
+                    <NumberBox Header="Biaya Jasa (Rp)" Minimum="0" Value="{x:Bind ViewModel.BiayaDouble, Mode=TwoWay}" />
+                    <NumberBox Grid.Column="1" Header="Qty" Minimum="1" SpinButtonPlacementMode="Compact" Value="{x:Bind ViewModel.QtyDouble, Mode=TwoWay}" />
+                    <NumberBox Grid.Column="2" Header="Diskon (Rp)" Minimum="0" Value="{x:Bind ViewModel.DiskonDouble, Mode=TwoWay}" />
+                    <NumberBox Grid.Column="3" Header="Uang Muka / DP (Rp)" Minimum="0" Value="{x:Bind ViewModel.DpDouble, Mode=TwoWay}" />
+                </Grid>
+
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="0.8*" />
+                        <ColumnDefinition Width="1*" />
+                        <ColumnDefinition Width="2*" />
+                    </Grid.ColumnDefinitions>
+                    <NumberBox
+                        Header="Tenor (0 = Lunas)"
+                        Minimum="0"
+                        Maximum="24"
+                        SpinButtonPlacementMode="Compact"
+                        Value="{x:Bind ViewModel.CicilanDouble, Mode=TwoWay}" />
+                    <DatePicker
+                        Grid.Column="1"
+                        HorizontalAlignment="Stretch"
+                        Header="Estimasi Selesai"
+                        Date="{x:Bind ViewModel.TglSelesai, Mode=TwoWay}" />
+                    <TextBox
+                        Grid.Column="2"
+                        Header="Keluhan / Keterangan Barang"
+                        PlaceholderText="Mis. ganti baterai, layar retak, kelengkapan..."
+                        Text="{x:Bind ViewModel.Keterangan, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                </Grid>
+
+                <Button
+                    MinHeight="44"
+                    HorizontalAlignment="Stretch"
+                    Command="{x:Bind ViewModel.CreateOrderCommand}"
+                    Content="Simpan Order Service"
+                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                    Style="{StaticResource SuccessButtonStyle}" />
+            </StackPanel>
+
+            <!--  TAB 2: DAFTAR & UPDATE (Hanya ListView *)  -->
+            <Grid x:Name="ListOrdersTabPanel" RowSpacing="8" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid>
+                    <Border
+                        Padding="16,24"
+                        Style="{StaticResource SubtleCardStyle}"
+                        Visibility="{x:Bind ViewModel.IsOrdersEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
+                            <FontIcon HorizontalAlignment="Center" FontSize="26" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE90F;" />
+                            <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" Text="Belum Ada Data Service" />
+                            <TextBlock HorizontalAlignment="Center" FontSize="12" Foreground="{ThemeResource ChartAxisTextBrush}" Text="Tambahkan order baru di tab Service Baru." />
+                        </StackPanel>
+                    </Border>
+
+                    <Border
+                        Padding="2"
+                        Style="{StaticResource CardContainerStyle}"
+                        Visibility="{x:Bind ViewModel.IsOrdersEmpty, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}">
+                        <ListView
+                            ItemContainerStyle="{StaticResource StretchListViewItemStyle}"
+                            ItemsSource="{x:Bind ViewModel.Orders}"
+                            SelectedItem="{x:Bind ViewModel.SelectedOrder, Mode=TwoWay}">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ServiceOrderRowVm">
+                                    <Border Style="{StaticResource SelectableListRowBorderStyle}">
+                                        <Grid ColumnSpacing="10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Spacing="1">
+                                                <TextBlock FontWeight="SemiBold" Text="{x:Bind TitleText}" />
+                                                <TextBlock FontSize="11.5" Foreground="{ThemeResource ChartAxisTextBrush}" Text="{x:Bind MetaText}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <Border Grid.Column="1" Style="{StaticResource StatusBadgeBorderStyle}">
+                                                <TextBlock FontSize="11" FontWeight="SemiBold" Text="{x:Bind StatusBadge}" />
+                                            </Border>
+                                            <Border Grid.Column="2" Style="{StaticResource StatusBadgeBorderStyle}">
+                                                <TextBlock FontSize="11" FontWeight="SemiBold" Text="{x:Bind PaymentBadge}" />
+                                            </Border>
+                                            <TextBlock Grid.Column="3" FontSize="13.5" FontWeight="Bold" Style="{StaticResource PosNumericTextStyle}" Text="{x:Bind AmountText}" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                    </Border>
+                </Grid>
+
+                <Grid Grid.Row="1" ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1*" />
+                        <ColumnDefinition Width="1*" />
+                        <ColumnDefinition Width="1.5*" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox
+                        HorizontalAlignment="Stretch"
+                        Header="Status Pengerjaan"
+                        ItemsSource="{x:Bind ViewModel.StatusOptions}"
+                        SelectedItem="{x:Bind ViewModel.SelectedStatusUpdate, Mode=TwoWay}" />
+                    <NumberBox
+                        Grid.Column="1"
+                        Header="Biaya (Rp)"
+                        Minimum="0"
+                        Value="{x:Bind ViewModel.EditBiayaDouble, Mode=TwoWay}" />
+                    <TextBox
+                        Grid.Column="2"
+                        Header="Catatan Pengerjaan"
+                        Text="{x:Bind ViewModel.EditKeterangan, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                </Grid>
+
+                <Button
+                    Grid.Row="2"
+                    MinHeight="40"
+                    HorizontalAlignment="Stretch"
+                    Command="{x:Bind ViewModel.UpdateStatusCommand}"
+                    Content="Simpan Perubahan"
+                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                    Style="{StaticResource SuccessButtonStyle}" />
+            </Grid>
+
+            <!--  TAB 3: CICILAN SERVICE (Hanya ListView *)  -->
+            <Grid x:Name="InstallmentsTabPanel" RowSpacing="8" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid>
+                    <Border
+                        Padding="16,24"
+                        Style="{StaticResource SubtleCardStyle}"
+                        Visibility="{x:Bind ViewModel.IsInstallmentsEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
+                            <FontIcon HorizontalAlignment="Center" FontSize="26" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE9D9;" />
+                            <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" Text="Tidak Ada Jadwal Cicilan" />
+                            <TextBlock HorizontalAlignment="Center" FontSize="12" Foreground="{ThemeResource ChartAxisTextBrush}" Text="Order service yang dipilih dibayar lunas." />
+                        </StackPanel>
+                    </Border>
+
+                    <Border
+                        Padding="2"
+                        Style="{StaticResource CardContainerStyle}"
+                        Visibility="{x:Bind ViewModel.IsInstallmentsEmpty, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}">
+                        <ListView
+                            ItemContainerStyle="{StaticResource StretchListViewItemStyle}"
+                            ItemsSource="{x:Bind ViewModel.Installments}"
+                            SelectedItem="{x:Bind ViewModel.SelectedInstallment, Mode=TwoWay}">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ServiceInstallmentRowVm">
+                                    <Border Style="{StaticResource SelectableListRowBorderStyle}">
+                                        <Grid ColumnSpacing="10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock FontWeight="SemiBold" Text="{x:Bind TitleText}" />
+                                                <TextBlock FontSize="11.5" Foreground="{ThemeResource ChartAxisTextBrush}" Text="{x:Bind MetaText}" />
+                                            </StackPanel>
+                                            <Border Grid.Column="1" Style="{StaticResource StatusBadgeBorderStyle}">
+                                                <TextBlock FontSize="11" FontWeight="SemiBold" Text="{x:Bind StatusBadge}" />
+                                            </Border>
+                                            <TextBlock Grid.Column="2" FontSize="13.5" FontWeight="Bold" Style="{StaticResource PosNumericTextStyle}" Text="{x:Bind AmountText}" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                    </Border>
+                </Grid>
+
+                <Grid Grid.Row="1" ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1*" />
+                        <ColumnDefinition Width="1*" />
+                        <ColumnDefinition Width="1.5*" />
+                    </Grid.ColumnDefinitions>
+                    <NumberBox Header="Potongan (Rp)" Minimum="0" Value="{x:Bind ViewModel.InstPotonganDouble, Mode=TwoWay}" />
+                    <NumberBox Grid.Column="1" Header="Denda (Rp)" Minimum="0" Value="{x:Bind ViewModel.InstDendaDouble, Mode=TwoWay}" />
+                    <TextBox
+                        Grid.Column="2"
+                        Header="Catatan Pembayaran"
+                        Text="{x:Bind ViewModel.InstKeterangan, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                </Grid>
+
+                <Button
+                    Grid.Row="2"
+                    MinHeight="40"
+                    HorizontalAlignment="Stretch"
+                    Command="{x:Bind ViewModel.PayInstallmentCommand}"
+                    Content="Bayar Cicilan Terpilih"
+                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                    Style="{StaticResource SuccessButtonStyle}" />
+            </Grid>
+        </Grid>
+
+        <CheckBox
+            Grid.Row="4"
+            Content="Cetak Tanda Terima / Bukti Pembayaran"
+            IsChecked="{x:Bind ViewModel.ShouldPrint, Mode=TwoWay}" />
+    </Grid>
+</ContentDialog>

@@ -1,0 +1,183 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <!--  High-Clarity Fluent Light Surfaces (Anti-Silau Lampu Plafon Toko & Sudut Pandang Berdiri)  -->
+            <SolidColorBrush x:Key="PageCanvasBrush" Color="#EEF1F6" />
+            <SolidColorBrush x:Key="CardSurfaceBrush" Color="#F7FFFFFF" />
+            <SolidColorBrush x:Key="CardSubtleBrush" Color="#0F0F172A" />
+            <SolidColorBrush x:Key="CardBorderBrush" Color="#260F172A" />
+            <SolidColorBrush x:Key="PaperSurfaceBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="PaperTextBrush" Color="#0F172A" />
+
+            <!--  Cart Row Zebra Striping, Active Selection & Peripheral Spotlight  -->
+            <SolidColorBrush x:Key="PosRowAlternateBrush" Color="#0A0F172A" />
+            <SolidColorBrush x:Key="PosRowSelectedBgBrush" Color="#1F0F6CBD" />
+            <SolidColorBrush x:Key="PosSpotlightFlashBgBrush" Color="#3D0E7A0D" />
+
+            <!--  High-Contrast Typography & Brand Accent (WCAG AAA >= 7:1 untuk angka utama)  -->
+            <SolidColorBrush x:Key="TableHeaderTextBrush" Color="#0F172A" />
+            <SolidColorBrush x:Key="ChartAxisTextBrush" Color="#334155" />
+            <SolidColorBrush x:Key="ChartGridBrush" Color="#220F172A" />
+            <SolidColorBrush x:Key="BrandAccentBrush" Color="#0B5CAB" />
+            <SolidColorBrush x:Key="HeroCardBgBrush" Color="#0B5CAB" />
+            <SolidColorBrush x:Key="HeroCardFgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="HeroCardMutedFgBrush" Color="#E6F2FF" />
+            <SolidColorBrush x:Key="ChartSecondaryBrush" Color="#B45309" />
+
+            <!--  High-Visibility Semantic Status Tokens  -->
+            <SolidColorBrush x:Key="StatusSuccessBgBrush" Color="#D4F5D3" />
+            <SolidColorBrush x:Key="StatusSuccessFgBrush" Color="#0A660A" />
+            <SolidColorBrush x:Key="StatusWarningBgBrush" Color="#FDECC8" />
+            <SolidColorBrush x:Key="StatusWarningFgBrush" Color="#8A4B00" />
+            <SolidColorBrush x:Key="StatusDangerBgBrush" Color="#FAD8DC" />
+            <SolidColorBrush x:Key="StatusDangerFgBrush" Color="#B31B1B" />
+            <SolidColorBrush x:Key="StatusInfoBgBrush" Color="#DCEBFA" />
+            <SolidColorBrush x:Key="StatusInfoFgBrush" Color="#0B5CAB" />
+            <SolidColorBrush x:Key="StatusNeutralBgBrush" Color="#E2E8F0" />
+            <SolidColorBrush x:Key="StatusNeutralFgBrush" Color="#1E293B" />
+
+            <!--  Semantic Action Button Tokens (Success Green & Danger Red)  -->
+            <SolidColorBrush x:Key="SuccessButtonBgBrush" Color="#107C10" />
+            <SolidColorBrush x:Key="SuccessButtonHoverBrush" Color="#0E6B0E" />
+            <SolidColorBrush x:Key="SuccessButtonPressedBrush" Color="#0B570B" />
+            <SolidColorBrush x:Key="SuccessButtonFgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="DangerButtonBgBrush" Color="#C42B1C" />
+            <SolidColorBrush x:Key="DangerButtonHoverBrush" Color="#A82317" />
+            <SolidColorBrush x:Key="DangerButtonPressedBrush" Color="#8C1D13" />
+            <SolidColorBrush x:Key="DangerButtonFgBrush" Color="#FFFFFF" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Dark">
+            <!--  High-Clarity Fluent Dark Surfaces  -->
+            <SolidColorBrush x:Key="PageCanvasBrush" Color="#181A20" />
+            <SolidColorBrush x:Key="CardSurfaceBrush" Color="#EB232730" />
+            <SolidColorBrush x:Key="CardSubtleBrush" Color="#16FFFFFF" />
+            <SolidColorBrush x:Key="CardBorderBrush" Color="#2BFFFFFF" />
+            <SolidColorBrush x:Key="PaperSurfaceBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="PaperTextBrush" Color="#0F172A" />
+
+            <!--  Cart Row Zebra Striping, Active Selection & Peripheral Spotlight  -->
+            <SolidColorBrush x:Key="PosRowAlternateBrush" Color="#0CFFFFFF" />
+            <SolidColorBrush x:Key="PosRowSelectedBgBrush" Color="#2B4CC2FF" />
+            <SolidColorBrush x:Key="PosSpotlightFlashBgBrush" Color="#4745D645" />
+
+            <!--  High-Contrast Typography & Brand Accent  -->
+            <SolidColorBrush x:Key="TableHeaderTextBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="ChartAxisTextBrush" Color="#D6DEE8" />
+            <SolidColorBrush x:Key="ChartGridBrush" Color="#26FFFFFF" />
+            <SolidColorBrush x:Key="BrandAccentBrush" Color="#59C8FF" />
+            <SolidColorBrush x:Key="HeroCardBgBrush" Color="#0E5699" />
+            <SolidColorBrush x:Key="HeroCardFgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="HeroCardMutedFgBrush" Color="#DCEEFF" />
+            <SolidColorBrush x:Key="ChartSecondaryBrush" Color="#FBBF24" />
+
+            <!--  High-Visibility Semantic Status Tokens  -->
+            <SolidColorBrush x:Key="StatusSuccessBgBrush" Color="#183D22" />
+            <SolidColorBrush x:Key="StatusSuccessFgBrush" Color="#7EE787" />
+            <SolidColorBrush x:Key="StatusWarningBgBrush" Color="#423210" />
+            <SolidColorBrush x:Key="StatusWarningFgBrush" Color="#FDE047" />
+            <SolidColorBrush x:Key="StatusDangerBgBrush" Color="#4A2022" />
+            <SolidColorBrush x:Key="StatusDangerFgBrush" Color="#FFA198" />
+            <SolidColorBrush x:Key="StatusInfoBgBrush" Color="#173352" />
+            <SolidColorBrush x:Key="StatusInfoFgBrush" Color="#79C0FF" />
+            <SolidColorBrush x:Key="StatusNeutralBgBrush" Color="#2F3542" />
+            <SolidColorBrush x:Key="StatusNeutralFgBrush" Color="#E2E8F0" />
+
+            <!--  Semantic Action Button Tokens (Success Green & Danger Red)  -->
+            <SolidColorBrush x:Key="SuccessButtonBgBrush" Color="#238636" />
+            <SolidColorBrush x:Key="SuccessButtonHoverBrush" Color="#2EA043" />
+            <SolidColorBrush x:Key="SuccessButtonPressedBrush" Color="#1B6B2B" />
+            <SolidColorBrush x:Key="SuccessButtonFgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="DangerButtonBgBrush" Color="#C9372C" />
+            <SolidColorBrush x:Key="DangerButtonHoverBrush" Color="#E0483E" />
+            <SolidColorBrush x:Key="DangerButtonPressedBrush" Color="#A62B22" />
+            <SolidColorBrush x:Key="DangerButtonFgBrush" Color="#FFFFFF" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Default">
+            <!--  Default Fallback Tokens (= Light)  -->
+            <SolidColorBrush x:Key="PageCanvasBrush" Color="#EEF1F6" />
+            <SolidColorBrush x:Key="CardSurfaceBrush" Color="#F7FFFFFF" />
+            <SolidColorBrush x:Key="CardSubtleBrush" Color="#0F0F172A" />
+            <SolidColorBrush x:Key="CardBorderBrush" Color="#260F172A" />
+            <SolidColorBrush x:Key="PaperSurfaceBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="PaperTextBrush" Color="#0F172A" />
+
+            <SolidColorBrush x:Key="PosRowAlternateBrush" Color="#0A0F172A" />
+            <SolidColorBrush x:Key="PosRowSelectedBgBrush" Color="#1F0F6CBD" />
+            <SolidColorBrush x:Key="PosSpotlightFlashBgBrush" Color="#3D0E7A0D" />
+
+            <SolidColorBrush x:Key="TableHeaderTextBrush" Color="#0F172A" />
+            <SolidColorBrush x:Key="ChartAxisTextBrush" Color="#334155" />
+            <SolidColorBrush x:Key="ChartGridBrush" Color="#220F172A" />
+            <SolidColorBrush x:Key="BrandAccentBrush" Color="#0B5CAB" />
+            <SolidColorBrush x:Key="HeroCardBgBrush" Color="#0B5CAB" />
+            <SolidColorBrush x:Key="HeroCardFgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="HeroCardMutedFgBrush" Color="#E6F2FF" />
+            <SolidColorBrush x:Key="ChartSecondaryBrush" Color="#B45309" />
+
+            <SolidColorBrush x:Key="StatusSuccessBgBrush" Color="#D4F5D3" />
+            <SolidColorBrush x:Key="StatusSuccessFgBrush" Color="#0A660A" />
+            <SolidColorBrush x:Key="StatusWarningBgBrush" Color="#FDECC8" />
+            <SolidColorBrush x:Key="StatusWarningFgBrush" Color="#8A4B00" />
+            <SolidColorBrush x:Key="StatusDangerBgBrush" Color="#FAD8DC" />
+            <SolidColorBrush x:Key="StatusDangerFgBrush" Color="#B31B1B" />
+            <SolidColorBrush x:Key="StatusInfoBgBrush" Color="#DCEBFA" />
+            <SolidColorBrush x:Key="StatusInfoFgBrush" Color="#0B5CAB" />
+            <SolidColorBrush x:Key="StatusNeutralBgBrush" Color="#E2E8F0" />
+            <SolidColorBrush x:Key="StatusNeutralFgBrush" Color="#1E293B" />
+
+            <SolidColorBrush x:Key="SuccessButtonBgBrush" Color="#107C10" />
+            <SolidColorBrush x:Key="SuccessButtonHoverBrush" Color="#0E6B0E" />
+            <SolidColorBrush x:Key="SuccessButtonPressedBrush" Color="#0B570B" />
+            <SolidColorBrush x:Key="SuccessButtonFgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="DangerButtonBgBrush" Color="#C42B1C" />
+            <SolidColorBrush x:Key="DangerButtonHoverBrush" Color="#A82317" />
+            <SolidColorBrush x:Key="DangerButtonPressedBrush" Color="#8C1D13" />
+            <SolidColorBrush x:Key="DangerButtonFgBrush" Color="#FFFFFF" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="HighContrast">
+            <!--  Windows High Contrast Accessibility Compliance (Literal Hex menghindari gagal resolusi ThemeResource di non-FrameworkElement)  -->
+            <SolidColorBrush x:Key="PageCanvasBrush" Color="#000000" />
+            <SolidColorBrush x:Key="CardSurfaceBrush" Color="#000000" />
+            <SolidColorBrush x:Key="CardSubtleBrush" Color="#0A0A0A" />
+            <SolidColorBrush x:Key="CardBorderBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="PaperSurfaceBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="PaperTextBrush" Color="#000000" />
+
+            <SolidColorBrush x:Key="PosRowAlternateBrush" Color="#121212" />
+            <SolidColorBrush x:Key="PosRowSelectedBgBrush" Color="#331AEBFF" />
+            <SolidColorBrush x:Key="PosSpotlightFlashBgBrush" Color="#443FF23F" />
+
+            <SolidColorBrush x:Key="TableHeaderTextBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="ChartAxisTextBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="ChartGridBrush" Color="#A0A0A0" />
+            <SolidColorBrush x:Key="BrandAccentBrush" Color="#1AEBFF" />
+            <SolidColorBrush x:Key="HeroCardBgBrush" Color="#000000" />
+            <SolidColorBrush x:Key="HeroCardFgBrush" Color="#FFFF00" />
+            <SolidColorBrush x:Key="HeroCardMutedFgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="ChartSecondaryBrush" Color="#FFFF00" />
+
+            <SolidColorBrush x:Key="StatusSuccessBgBrush" Color="#000000" />
+            <SolidColorBrush x:Key="StatusSuccessFgBrush" Color="#3FF23F" />
+            <SolidColorBrush x:Key="StatusWarningBgBrush" Color="#000000" />
+            <SolidColorBrush x:Key="StatusWarningFgBrush" Color="#FFFF00" />
+            <SolidColorBrush x:Key="StatusDangerBgBrush" Color="#000000" />
+            <SolidColorBrush x:Key="StatusDangerFgBrush" Color="#FF6B6B" />
+            <SolidColorBrush x:Key="StatusInfoBgBrush" Color="#000000" />
+            <SolidColorBrush x:Key="StatusInfoFgBrush" Color="#1AEBFF" />
+            <SolidColorBrush x:Key="StatusNeutralBgBrush" Color="#1A1A1A" />
+            <SolidColorBrush x:Key="StatusNeutralFgBrush" Color="#FFFFFF" />
+
+            <SolidColorBrush x:Key="SuccessButtonBgBrush" Color="#0F7B0F" />
+            <SolidColorBrush x:Key="SuccessButtonHoverBrush" Color="#1A9E1A" />
+            <SolidColorBrush x:Key="SuccessButtonPressedBrush" Color="#0A5C0A" />
+            <SolidColorBrush x:Key="SuccessButtonFgBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="DangerButtonBgBrush" Color="#D13438" />
+            <SolidColorBrush x:Key="DangerButtonHoverBrush" Color="#FF5A5F" />
+            <SolidColorBrush x:Key="DangerButtonPressedBrush" Color="#A4262C" />
+            <SolidColorBrush x:Key="DangerButtonFgBrush" Color="#FFFFFF" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

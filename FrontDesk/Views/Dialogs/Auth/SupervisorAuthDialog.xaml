@@ -1,0 +1,57 @@
+<ContentDialog
+    x:Class="FrontDesk.Views.Dialogs.SupervisorAuthDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:FrontDesk.Controls"
+    Title="Otorisasi Supervisor"
+    PrimaryButtonText="Verifikasi"
+    CloseButtonText="Batal"
+    DefaultButton="Primary"
+    IsPrimaryButtonEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+    PrimaryButtonClick="OnPrimaryButtonClick">
+
+    <StackPanel Width="{StaticResource CompactDialogWidth}" Spacing="10">
+        <ProgressBar
+            Height="3"
+            IsIndeterminate="True"
+            Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+        <controls:DialogHeaderBanner
+            Glyph="&#xE72E;"
+            Title="{x:Bind ViewModel.BannerTitle, Mode=OneWay}"
+            Subtitle="Masuk dengan akun Administrator atau Supervisor."
+            Tone="Warning" />
+
+        <StackPanel Spacing="4">
+            <TextBox
+                x:Name="UsrBox"
+                Header="User ID Administrator / Supervisor"
+                Text="{x:Bind ViewModel.UsrId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBlock
+                Style="{StaticResource FormErrorTextStyle}"
+                Text="{x:Bind ViewModel.UsrIdError, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.UsrIdError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+            <PasswordBox
+                x:Name="PwdBox"
+                Header="Password Otorisasi"
+                PlaceholderText="Masukkan password..."
+                Password="{x:Bind ViewModel.Password, Mode=TwoWay}"
+                KeyDown="PwdBox_KeyDown" />
+            <TextBlock
+                Style="{StaticResource FormErrorTextStyle}"
+                Text="{x:Bind ViewModel.PasswordError, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.PasswordError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
+        </StackPanel>
+
+        <InfoBar
+            IsClosable="False"
+            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+            Severity="Error"
+            Visibility="{x:Bind ViewModel.HasError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+    </StackPanel>
+</ContentDialog>
+
