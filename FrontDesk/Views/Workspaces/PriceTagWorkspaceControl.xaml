@@ -1,0 +1,667 @@
+<UserControl
+    x:Class="FrontDesk.Views.Workspaces.PriceTagWorkspaceControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:FrontDesk.Core.Models"
+    Background="Transparent">
+
+    <Grid ColumnSpacing="14">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="436" />
+        </Grid.ColumnDefinitions>
+
+        <!--  KOLOM KIRI: SCAN BARCODE MULTI-BARANG + TABEL ANTREAN COPY LABEL  -->
+        <Grid RowSpacing="10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!--  1. BAR SCAN & CARI BARANG  -->
+            <Border x:Name="ScanBarBorder" Padding="12,10" Style="{StaticResource CardContainerStyle}">
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <FontIcon
+                        Margin="4,0,2,0"
+                        VerticalAlignment="Center"
+                        FontSize="24"
+                        Foreground="{ThemeResource BrandAccentBrush}"
+                        Glyph="&#xE8EC;" />
+
+                    <TextBox
+                        x:Name="ScanInputBox"
+                        Grid.Column="1"
+                        MinHeight="48"
+                        VerticalAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        KeyDown="ScanInputBox_KeyDown"
+                        PlaceholderText="Scan Barcode / PLU untuk Price Tag (ketik 5*barcode untuk set 5 copy)..."
+                        PreviewKeyDown="ScanInputBox_PreviewKeyDown"
+                        Text="{x:Bind ViewModel.ScanInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        AutomationProperties.Name="Scan Barcode Price Tag" />
+
+                    <ProgressRing
+                        Grid.Column="2"
+                        Width="24"
+                        Height="24"
+                        Margin="4,0"
+                        VerticalAlignment="Center"
+                        IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                    <Button
+                        Grid.Column="3"
+                        MinHeight="48"
+                        Padding="16,6"
+                        Click="OnSearchClick"
+                        FontSize="14.5"
+                        FontWeight="SemiBold"
+                        AutomationProperties.Name="Cari Barang ke Antrean Label (F10)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Style="{StaticResource PosKeycapStyle}"><TextBlock Style="{StaticResource PosKeycapTextStyle}" Text="F10" /></Border>
+                            <TextBlock VerticalAlignment="Center" Text="Cari Barang" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!--  2. SPOTLIGHT ITEM ANTREAN TERAKHIR  -->
+            <Grid
+                Grid.Row="1"
+                Visibility="{x:Bind ViewModel.HasSpotlight, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <Border
+                    Padding="14,10"
+                    CornerRadius="10"
+                    Background="{ThemeResource CardSurfaceBrush}"
+                    BorderBrush="{ThemeResource BrandAccentBrush}"
+                    BorderThickness="2"
+                    Visibility="{x:Bind ViewModel.IsSpotlightError, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}">
+                    <Grid ColumnSpacing="14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border
+                            MinWidth="58"
+                            Padding="12,8"
+                            VerticalAlignment="Center"
+                            CornerRadius="8"
+                            Background="{ThemeResource StatusSuccessBgBrush}">
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                FontSize="19"
+                                FontWeight="Bold"
+                                Foreground="{ThemeResource StatusSuccessFgBrush}"
+                                Typography.NumeralAlignment="Tabular"
+                                Text="{x:Bind ViewModel.SpotlightCopiesBadge, Mode=OneWay}" />
+                        </Border>
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock
+                                FontSize="11"
+                                FontWeight="Bold"
+                                CharacterSpacing="35"
+                                Foreground="{ThemeResource BrandAccentBrush}"
+                                Text="{x:Bind ViewModel.SpotlightHeaderText, Mode=OneWay}" />
+                            <TextBlock
+                                FontSize="18"
+                                FontWeight="Bold"
+                                Foreground="{ThemeResource TableHeaderTextBrush}"
+                                MaxLines="1"
+                                TextTrimming="CharacterEllipsis"
+                                Text="{x:Bind ViewModel.SpotlightTitle, Mode=OneWay}" />
+                            <TextBlock
+                                FontSize="13.5"
+                                Foreground="{ThemeResource ChartAxisTextBrush}"
+                                MaxLines="1"
+                                TextTrimming="CharacterEllipsis"
+                                Text="{x:Bind ViewModel.SpotlightMeta, Mode=OneWay}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border
+                    Padding="14,10"
+                    CornerRadius="10"
+                    Background="{ThemeResource StatusDangerBgBrush}"
+                    BorderBrush="{ThemeResource StatusDangerFgBrush}"
+                    BorderThickness="2"
+                    Visibility="{x:Bind ViewModel.IsSpotlightError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="42" Height="42" CornerRadius="8" Background="{ThemeResource StatusDangerFgBrush}">
+                            <FontIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20" Foreground="#FFFFFF" Glyph="&#xE783;" />
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock FontSize="11" FontWeight="Bold" Foreground="{ThemeResource StatusDangerFgBrush}" Text="{x:Bind ViewModel.SpotlightHeaderText, Mode=OneWay}" />
+                            <TextBlock FontSize="16" FontWeight="Bold" Foreground="{ThemeResource StatusDangerFgBrush}" Text="{x:Bind ViewModel.SpotlightTitle, Mode=OneWay}" TextWrapping="Wrap" />
+                            <TextBlock FontSize="12.5" Foreground="{ThemeResource StatusDangerFgBrush}" Text="{x:Bind ViewModel.SpotlightMeta, Mode=OneWay}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!--  3. FEEDBACK BANNER  -->
+            <StackPanel Grid.Row="2" Spacing="4">
+                <InfoBar
+                    IsClosable="True"
+                    IsOpen="{x:Bind ViewModel.HasInfo, Mode=OneWay}"
+                    Message="{x:Bind ViewModel.InfoMessage, Mode=OneWay}"
+                    Severity="Success"
+                    Visibility="{x:Bind ViewModel.HasInfo, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <InfoBar
+                    IsClosable="True"
+                    IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                    Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                    Severity="Error"
+                    Visibility="{x:Bind ViewModel.HasError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+            </StackPanel>
+
+            <!--  4. TABEL ANTREAN MULTI-BARANG  -->
+            <Border Grid.Row="3" Padding="12" Style="{StaticResource CardContainerStyle}">
+                <Grid RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Padding="10,8" CornerRadius="6" Background="{ThemeResource CardSubtleBrush}" ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="36" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="126" />
+                            <ColumnDefinition Width="136" />
+                            <ColumnDefinition Width="52" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock FontSize="13" FontWeight="Bold" Text="#" />
+                        <TextBlock Grid.Column="1" FontSize="13" FontWeight="Bold" Text="Barang, Kode PLU &amp; Satuan" />
+                        <TextBlock Grid.Column="2" HorizontalAlignment="Right" FontSize="13" FontWeight="Bold" Text="Harga Label" />
+                        <TextBlock Grid.Column="3" HorizontalAlignment="Center" FontSize="13" FontWeight="Bold" Text="Jumlah Copy" />
+                        <TextBlock Grid.Column="4" HorizontalAlignment="Right" FontSize="13" FontWeight="Bold" Text="Hapus" />
+                    </Grid>
+
+                    <!--  Empty State  -->
+                    <StackPanel
+                        Grid.Row="1"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="10"
+                        Opacity="0.92"
+                        Visibility="{x:Bind ViewModel.IsQueueEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Image
+                            Width="72"
+                            Height="72"
+                            HorizontalAlignment="Center"
+                            Source="ms-appx:///Assets/Visuals/Fluent3D/magnifying_glass_3d.png"
+                            Stretch="Uniform" />
+                        <TextBlock HorizontalAlignment="Center" FontSize="19" FontWeight="Bold" Text="Antrean Price Tag &amp; Barcode Kosong" />
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            FontSize="14"
+                            Foreground="{ThemeResource ChartAxisTextBrush}"
+                            TextAlignment="Center"
+                            Text="Scan beberapa barang berturut-turut, ketik 5*barcode untuk copy cepat, atau tekan F10 Cari Barang.&#x0a;Klik baris di tabel untuk pratinjau label, lalu tekan F4 untuk mencetak semua sekaligus." />
+                    </StackPanel>
+
+                    <ListView
+                        x:Name="QueueListView"
+                        Grid.Row="1"
+                        ItemContainerStyle="{StaticResource StretchListViewItemStyle}"
+                        ItemsSource="{x:Bind ViewModel.QueueItems}"
+                        KeyDown="QueueListView_KeyDown"
+                        SelectedItem="{x:Bind ViewModel.SelectedQueueItem, Mode=TwoWay}"
+                        SelectionMode="Single"
+                        Visibility="{x:Bind ViewModel.IsQueueEmpty, Mode=OneWay, Converter={StaticResource BoolToInverseVisibilityConverter}}">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="models:PriceTagQueueItemModel">
+                                <Grid CornerRadius="8" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="0,0,0,1">
+                                    <Border
+                                        CornerRadius="8"
+                                        Background="{ThemeResource PosRowAlternateBrush}"
+                                        IsHitTestVisible="False"
+                                        Visibility="{x:Bind IsEvenRow, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                    <Border
+                                        CornerRadius="8"
+                                        Background="{ThemeResource PosRowSelectedBgBrush}"
+                                        BorderBrush="{ThemeResource BrandAccentBrush}"
+                                        BorderThickness="4,0,0,0"
+                                        IsHitTestVisible="False"
+                                        Visibility="{x:Bind IsActiveRow, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                    <Grid Padding="10,9" ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="36" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="126" />
+                                            <ColumnDefinition Width="136" />
+                                            <ColumnDefinition Width="52" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock FontSize="15" FontWeight="Bold" Style="{StaticResource PosNumericTextStyle}" Text="{x:Bind No, Mode=OneWay}" />
+
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                            <TextBlock
+                                                FontSize="16.5"
+                                                FontWeight="Bold"
+                                                Foreground="{ThemeResource TableHeaderTextBrush}"
+                                                MaxLines="2"
+                                                TextTrimming="CharacterEllipsis"
+                                                Text="{x:Bind NamaBarang, Mode=OneWay}" />
+                                            <TextBlock
+                                                FontSize="13"
+                                                Foreground="{ThemeResource ChartAxisTextBrush}"
+                                                MaxLines="1"
+                                                TextTrimming="CharacterEllipsis"
+                                                Text="{x:Bind MetaText, Mode=OneWay}" />
+                                        </StackPanel>
+
+                                        <TextBlock
+                                            Grid.Column="2"
+                                            HorizontalTextAlignment="Right"
+                                            FontSize="16"
+                                            FontWeight="Bold"
+                                            Foreground="{ThemeResource TableHeaderTextBrush}"
+                                            Style="{StaticResource PosNumericTextStyle}"
+                                            Text="{x:Bind HargaFormatted, Mode=OneWay}" />
+
+                                        <NumberBox
+                                            Grid.Column="3"
+                                            MinHeight="40"
+                                            VerticalAlignment="Center"
+                                            HorizontalAlignment="Stretch"
+                                            FontSize="15.5"
+                                            FontWeight="Bold"
+                                            Minimum="1"
+                            Maximum="500"
+                                            SmallChange="1"
+                                            LargeChange="5"
+                                            SpinButtonPlacementMode="Compact"
+                                            Tag="{x:Bind}"
+                                            Value="{x:Bind Copies, Mode=OneWay, Converter={StaticResource IntToDoubleConverter}}"
+                                            ValueChanged="CopiesBox_ValueChanged"
+                                            AutomationProperties.Name="Jumlah copy label" />
+
+                                        <Button
+                                            Grid.Column="4"
+                                            Width="38"
+                                            Height="38"
+                                            HorizontalAlignment="Right"
+                                            Padding="0"
+                                            Click="OnRemoveRowClick"
+                                            Style="{StaticResource DangerButtonStyle}"
+                                            Tag="{x:Bind}"
+                                            ToolTipService.ToolTip="Hapus baris (Del)">
+                                            <FontIcon FontSize="15" Foreground="#FFFFFF" Glyph="&#xE74D;" />
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Grid>
+            </Border>
+
+            <!--  5. SHORTCUT BAR  -->
+            <Border Grid.Row="4" Padding="12,8" Style="{StaticResource CardContainerStyle}">
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto" VerticalScrollMode="Disabled">
+                        <StackPanel Orientation="Horizontal" Spacing="14">
+                            <StackPanel Orientation="Horizontal" Spacing="5"><Border Style="{StaticResource PosKeycapStyle}"><TextBlock Style="{StaticResource PosKeycapTextStyle}" Text="F4" /></Border><TextBlock FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Text="Cetak Semua" /></StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="5"><Border Style="{StaticResource PosKeycapStyle}"><TextBlock Style="{StaticResource PosKeycapTextStyle}" Text="F10" /></Border><TextBlock FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Text="Cari Barang" /></StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="5"><Border Style="{StaticResource PosKeycapStyle}"><TextBlock Style="{StaticResource PosKeycapTextStyle}" Text="Ctrl+P" /></Border><TextBlock FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Text="Simpan PDF" /></StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="5"><Border Style="{StaticResource PosKeycapStyle}"><TextBlock Style="{StaticResource PosKeycapTextStyle}" Text="Ctrl+B" /></Border><TextBlock FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Text="Bersihkan" /></StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="5"><Border Style="{StaticResource PosKeycapStyle}"><TextBlock Style="{StaticResource PosKeycapTextStyle}" Text="Del" /></Border><TextBlock FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Text="Hapus Baris" /></StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="5"><Border Style="{StaticResource PosKeycapStyle}"><TextBlock Style="{StaticResource PosKeycapTextStyle}" Text="Esc" /></Border><TextBlock FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Text="Kembali ke Kasir" /></StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Button
+                        Grid.Column="1"
+                        MinHeight="32"
+                        Padding="10,4"
+                        Click="OnBackToPosClick"
+                        FontSize="12.5"
+                        FontWeight="SemiBold"
+                        Content="Kembali ke Kasir" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!--  KOLOM KANAN: HERO PREVIEW PDF NYATA + PENGATURAN + [F4] CETAK  -->
+        <Grid Grid.Column="1" RowSpacing="10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!--  1. HERO CARD: PREVIEW HASIL CETAK NYATA (PDF)  -->
+            <Border Padding="14,12" Style="{StaticResource PosHeroTotalCardStyle}">
+                <Grid RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!--  Header + Segmented Preview Mode Toggle  -->
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Spacing="1">
+                            <TextBlock
+                                FontSize="11.5"
+                                FontWeight="Bold"
+                                CharacterSpacing="35"
+                                Foreground="{ThemeResource HeroCardMutedFgBrush}"
+                                Text="PRATINJAU CETAK NYATA" />
+                            <TextBlock
+                                FontSize="12.5"
+                                FontWeight="SemiBold"
+                                Foreground="{ThemeResource HeroCardFgBrush}"
+                                MaxLines="1"
+                                TextTrimming="CharacterEllipsis"
+                                Text="{x:Bind ViewModel.PreviewSpecText, Mode=OneWay}" />
+                        </StackPanel>
+
+                        <!--  Toggle: 1 Label vs Lembar Kertas  -->
+                        <Border
+                            Grid.Column="1"
+                            Padding="3"
+                            VerticalAlignment="Center"
+                            CornerRadius="8"
+                            Background="{ThemeResource CardSurfaceBrush}">
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                <ToggleButton
+                                    x:Name="SinglePreviewBtn"
+                                    Padding="9,4"
+                                    Click="OnSinglePreviewModeClick"
+                                    CornerRadius="6"
+                                    FontSize="12"
+                                    FontWeight="SemiBold"
+                                    IsChecked="{x:Bind ViewModel.IsSingleLabelPreview, Mode=OneWay}"
+                                    Content="1 Label" />
+                                <ToggleButton
+                                    x:Name="FullSheetPreviewBtn"
+                                    Padding="9,4"
+                                    Click="OnFullSheetPreviewModeClick"
+                                    CornerRadius="6"
+                                    FontSize="12"
+                                    FontWeight="SemiBold"
+                                    IsChecked="{x:Bind ViewModel.IsFullSheetPreview, Mode=OneWay}"
+                                    Content="Lembar Kertas" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!--  Rendered PDF Image Surface  -->
+                    <Border
+                        Grid.Row="1"
+                        Padding="8"
+                        CornerRadius="8"
+                        Background="#F8FAFC"
+                        BorderBrush="#CBD5E1"
+                        BorderThickness="1">
+                        <Grid>
+                            <Image
+                                x:Name="PreviewPdfImage"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Stretch="Uniform" />
+
+                            <StackPanel
+                                x:Name="PreviewEmptyPanel"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Padding="16"
+                                Spacing="4">
+                                <FontIcon HorizontalAlignment="Center" FontSize="28" Foreground="#64748B" Glyph="&#xE8EC;" />
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    FontSize="13.5"
+                                    FontWeight="SemiBold"
+                                    Foreground="#334155"
+                                    Text="Pratinjau PDF Label" />
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    FontSize="12"
+                                    Foreground="#64748B"
+                                    TextAlignment="Center"
+                                    Text="Scan atau tambah barang di sebelah kiri untuk melihat tampilan cetak nyata."
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <ProgressRing
+                                x:Name="PreviewLoadingRing"
+                                Width="32"
+                                Height="32"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                IsActive="False"
+                                Visibility="Collapsed" />
+                        </Grid>
+                    </Border>
+
+                    <!--  Pagination Bar (Full Sheet Preview)  -->
+                    <Grid
+                        Grid.Row="2"
+                        Visibility="{x:Bind ViewModel.IsFullSheetPreview, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button
+                            Padding="10,4"
+                            Click="OnPrevPreviewPageClick"
+                            IsEnabled="{x:Bind ViewModel.CanGoPrevPage, Mode=OneWay}"
+                            FontSize="12"
+                            Content="&lt; Hal Sebelumnya" />
+                        <TextBlock
+                            Grid.Column="1"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontSize="12.5"
+                            FontWeight="Bold"
+                            Foreground="{ThemeResource HeroCardFgBrush}"
+                            Text="{x:Bind ViewModel.PreviewPageText, Mode=OneWay}" />
+                        <Button
+                            Grid.Column="2"
+                            Padding="10,4"
+                            Click="OnNextPreviewPageClick"
+                            IsEnabled="{x:Bind ViewModel.CanGoNextPage, Mode=OneWay}"
+                            FontSize="12"
+                            Content="Hal Berikutnya &gt;" />
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!--  2. PENGATURAN LABEL & SET COPY SERAGAM  -->
+            <Border Grid.Row="1" Padding="14,12" Style="{StaticResource CardContainerStyle}">
+                <StackPanel Spacing="8">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="1.15*" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox
+                            x:Name="TemplateCombo"
+                            HorizontalAlignment="Stretch"
+                            Header="Jenis Label"
+                            SelectionChanged="OnPreviewOptionChanged">
+                            <ComboBoxItem Tag="pricetag_normal" Content="Price Tag Normal" IsSelected="True" />
+                            <ComboBoxItem Tag="pricetag_compact" Content="Price Tag Ringkas" />
+                            <ComboBoxItem Tag="pricetag_promo" Content="Price Tag Promo" />
+                            <ComboBoxItem Tag="barcode_label" Content="Label Barcode" />
+                        </ComboBox>
+                        <ComboBox
+                            x:Name="PresetCombo"
+                            Grid.Column="1"
+                            HorizontalAlignment="Stretch"
+                            Header="Ukuran / Preset Kertas"
+                            SelectionChanged="OnPreviewOptionChanged">
+                            <ComboBoxItem Tag="a4_3x8" Content="A4 3×8 (70×37 mm)" IsSelected="True" />
+                            <ComboBoxItem Tag="a4_3x7" Content="A4 3×7 (70×42.4 mm)" />
+                            <ComboBoxItem Tag="a4_4x10" Content="A4 4×10 (52.5×29.7 mm)" />
+                            <ComboBoxItem Tag="roll_1c_58x40" Content="Roll 1 Kolom 58×40 mm" />
+                            <ComboBoxItem Tag="roll_1c_50x30" Content="Roll 1 Kolom 50×30 mm" />
+                            <ComboBoxItem Tag="roll_1c_40x30" Content="Roll 1 Kolom 40×30 mm" />
+                            <ComboBoxItem Tag="roll_2c_40x30" Content="Roll 2 Kolom 40×30 mm" />
+                            <ComboBoxItem Tag="roll_2c_35x22" Content="Roll 2 Kolom 35×22 mm" />
+                            <ComboBoxItem Tag="roll_3c_33x15" Content="Roll 3 Kolom 33×15 mm" />
+                        </ComboBox>
+                    </Grid>
+
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="1.25*" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox
+                            x:Name="CodeSourceCombo"
+                            HorizontalAlignment="Stretch"
+                            Header="Sumber Kode"
+                            SelectionChanged="OnPreviewOptionChanged">
+                            <ComboBoxItem Tag="barcode" Content="Barcode" IsSelected="True" />
+                            <ComboBoxItem Tag="plu" Content="Kode / PLU" />
+                        </ComboBox>
+                        <ComboBox
+                            x:Name="TopInfoCombo"
+                            Grid.Column="1"
+                            HorizontalAlignment="Stretch"
+                            Header="Info Atas Stiker"
+                            IsEnabled="{x:Bind ViewModel.IsTopInfoEnabled, Mode=OneWay}"
+                            SelectionChanged="OnPreviewOptionChanged">
+                            <ComboBoxItem Tag="nama" Content="Nama Barang" IsSelected="True" />
+                            <ComboBoxItem Tag="alias" Content="Alias" />
+                            <ComboBoxItem Tag="barcode2" Content="Barcode 2" />
+                            <ComboBoxItem Tag="none" Content="Kosong" />
+                        </ComboBox>
+                        <StackPanel Grid.Column="2" Spacing="2">
+                            <TextBlock FontSize="12" Text="Copy Seragam" />
+                            <Grid ColumnSpacing="4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <NumberBox
+                                    Minimum="1"
+                                    Maximum="500"
+                                    SpinButtonPlacementMode="Compact"
+                                    Value="{x:Bind ViewModel.UniformCopiesDouble, Mode=TwoWay}" />
+                                <Button
+                                    Grid.Column="1"
+                                    Padding="10,6"
+                                    Command="{x:Bind ViewModel.ApplyUniformCopiesToAllCommand}"
+                                    Content="Set"
+                                    ToolTipService.ToolTip="Terapkan jumlah copy ini ke seluruh barang antrean" />
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid ColumnSpacing="4" RowSpacing="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <CheckBox Content="Toko" IsChecked="{x:Bind ViewModel.ShowStoreName, Mode=TwoWay}" />
+                        <CheckBox Grid.Column="1" Content="Nama" IsChecked="{x:Bind ViewModel.ShowName, Mode=TwoWay}" />
+                        <CheckBox Grid.Column="2" Content="Harga" IsChecked="{x:Bind ViewModel.ShowPrice, Mode=TwoWay}" />
+                        <CheckBox Grid.Column="3" Content="Satuan" IsChecked="{x:Bind ViewModel.ShowUnit, Mode=TwoWay}" />
+                        <CheckBox Grid.Row="1" Content="PLU" IsChecked="{x:Bind ViewModel.ShowPlu, Mode=TwoWay}" />
+                        <CheckBox Grid.Row="1" Grid.Column="1" Content="Rak" IsChecked="{x:Bind ViewModel.ShowRackCode, Mode=TwoWay}" />
+                        <CheckBox Grid.Row="1" Grid.Column="2" Content="Grosir" IsChecked="{x:Bind ViewModel.ShowWholesalePrice, Mode=TwoWay}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!--  3. RINGKASAN TOTAL ANTREAN  -->
+            <Border Grid.Row="2" Padding="14,10" Style="{StaticResource CardContainerStyle}">
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2">
+                        <TextBlock FontSize="12.5" FontWeight="SemiBold" Text="{x:Bind ViewModel.EstimatedSummaryText, Mode=OneWay}" />
+                        <TextBlock FontSize="11.5" Foreground="{ThemeResource ChartAxisTextBrush}" TextWrapping="Wrap" Text="{x:Bind ViewModel.PrinterTargetText, Mode=OneWay}" />
+                    </StackPanel>
+                    <TextBlock
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        FontSize="20"
+                        FontWeight="Bold"
+                        Foreground="{ThemeResource BrandAccentBrush}"
+                        Style="{StaticResource PosNumericTextStyle}"
+                        Text="{x:Bind ViewModel.TotalCopiesHeroText, Mode=OneWay}" />
+                </Grid>
+            </Border>
+
+            <!--  4. TOMBOL AKSI BAWAH  -->
+            <StackPanel Grid.Row="3" Spacing="8">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button
+                        Height="42"
+                        HorizontalAlignment="Stretch"
+                        Command="{x:Bind ViewModel.ClearQueueCommand}"
+                        FontSize="13.5"
+                        FontWeight="SemiBold"
+                        Content="Bersihkan (Ctrl+B)" />
+                    <Button
+                        Grid.Column="1"
+                        Height="42"
+                        HorizontalAlignment="Stretch"
+                        Click="OnSavePdfClick"
+                        FontSize="13.5"
+                        FontWeight="SemiBold"
+                        Content="Simpan PDF (Ctrl+P)" />
+                </Grid>
+                <Button
+                    Height="58"
+                    Click="OnPrintAllClick"
+                    Style="{StaticResource PosPrimaryPayButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <FontIcon FontSize="20" Glyph="&#xE749;" />
+                        <TextBlock Text="[F4] CETAK SEMUA LABEL" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>
+

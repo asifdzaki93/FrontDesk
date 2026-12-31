@@ -12,6 +12,8 @@ public sealed partial class SupervisorAuthDialog : ContentDialog
     public SupervisorAuthDialogViewModel ViewModel { get; }
     public bool IsAuthorized => ViewModel.IsAuthorized;
     public string? AuthorizedBy => ViewModel.AuthorizedBy;
+    public string? AuthorizedId => ViewModel.AuthorizedId;
+    public string? OverrideToken => ViewModel.OverrideToken;
 
     public SupervisorAuthDialog(IKasirApiClient api, string actionTitle)
     {

@@ -17,9 +17,9 @@ public sealed partial class CatalogDialog : ContentDialog
     public ItemQuoteDto? SelectedToAdd => ViewModel.SelectedToAdd;
     public BundleDto? SelectedBundleToAdd => ViewModel.SelectedBundleToAdd;
 
-    public CatalogDialog(IKasirApiClient api)
+    public CatalogDialog(IKasirApiClient api, StoreRuntimeSettings? storeSettings = null)
     {
-        ViewModel = new CatalogDialogViewModel(api);
+        ViewModel = new CatalogDialogViewModel(api, storeSettings);
         DataContext = ViewModel;
         InitializeComponent();
 

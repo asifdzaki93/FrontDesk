@@ -126,9 +126,37 @@ public sealed class KasirApiClient : IKasirApiClient
 
     public async Task<ApiResult<string>> VerifySupervisorAsync(string usrId, string password, CancellationToken ct = default)
     {
+        var r = await VerifySupervisorDetailAsync(usrId, password, ct);
+        return r.Success && r.Data is not null
+            ? new ApiResult<string>(true, r.Data.SupervisorName)
+            : new ApiResult<string>(false, null, r.Error);
+    }
+
+    public async Task<ApiResult<SupervisorAuthResult>> VerifySupervisorDetailAsync(string usrId, string password, CancellationToken ct = default)
+    {
         var r = await SendAsync(HttpMethod.Post, "api/auth/verify-supervisor", new { usrId, password }, ct);
-        if (!r.Success) return new ApiResult<string>(false, null, r.Error);
-        return new ApiResult<string>(true, TryGetString(r.Data, "supervisorName") ?? usrId);
+        if (!r.Success) return new ApiResult<SupervisorAuthResult>(false, null, r.Error);
+        var name = TryGetString(r.Data, "supervisorName") ?? usrId;
+        var supId = TryGetString(r.Data, "supervisorId") ?? usrId;
+        var tok = TryGetString(r.Data, "overrideToken") ?? string.Empty;
+        return new ApiResult<SupervisorAuthResult>(true, new SupervisorAuthResult(name, supId, tok));
+    }
+
+    public async Task<ApiResult<bool>> RecordPosAuditEventAsync(
+        string target,
+        string keterangan,
+        string aksi = "OVERRIDE",
+        string? supervisorOverrideToken = null,
+        CancellationToken ct = default)
+    {
+        var r = await SendAsync(HttpMethod.Post, "api/pos/audit-event", new
+        {
+            target,
+            keterangan,
+            aksi,
+            supervisorOverrideToken
+        }, ct);
+        return new ApiResult<bool>(r.Success, r.Success, r.Error);
     }
 
     public async Task<ApiResult<StoreRuntimeSettings>> GetStoreSettingsAsync(CancellationToken ct = default)
@@ -136,22 +164,54 @@ public sealed class KasirApiClient : IKasirApiClient
         var r = await SendAsync(HttpMethod.Get, "api/app/settings", ct: ct);
         if (!r.Success) return new ApiResult<StoreRuntimeSettings>(false, null, r.Error);
         var d = r.Data;
+        var maxCariRaw = TryGetInt(d, "maxCari", 100);
         return new ApiResult<StoreRuntimeSettings>(true, new StoreRuntimeSettings
         {
             NamaPerusahaan = TryGetString(d, "NAMA_PERUSAHAAN") ?? "SIMPOS",
             Alamat = TryGetString(d, "ALAMAT") ?? string.Empty,
             Telp = TryGetString(d, "TELP") ?? string.Empty,
             GudangPenjualan = TryGetString(d, "GUDANG_PENJUALAN") ?? "GD01",
-            AktifSetoranKasir = TryGetInt(d, "AKTIFSETORANKASIR", 1) == 1,
-            AktifPromo = TryGetInt(d, "AKTIF_PROMO", 1) == 1,
-            AktifLevel = TryGetInt(d, "AKTIF_LEVEL", 1) == 1,
-            IjinStokMin = TryGetInt(d, "IJIN_STOKMIN", 1) == 1,
-            IjinUserUpdateJual = TryGetInt(d, "IJIN_USER_UPDATE_JUAL", 0) == 1,
-            IjinUserUpdateDiskon = TryGetInt(d, "IJIN_USER_UPDATE_DISKON", 0) == 1,
+            HeaderStruk1 = TryGetString(d, "FAKTUR_HEADER1") ?? string.Empty,
+            HeaderStruk2 = TryGetString(d, "FAKTUR_HEADER2") ?? string.Empty,
+            HeaderStruk3 = TryGetString(d, "headerStruk3") ?? string.Empty,
+            FooterStruk1 = TryGetString(d, "FAKTUR_FOOTER1") ?? "Terima Kasih Atas Kunjungan Anda",
+            FooterStruk2 = TryGetString(d, "FAKTUR_FOOTER2") ?? string.Empty,
+            FooterStruk3 = TryGetString(d, "FAKTUR_FOOTER3") ?? string.Empty,
+            PromoNote = TryGetString(d, "PROMO_NOTE") ?? string.Empty,
+            AutoCetakStruk = TryGetBoolFlag(d, "autoCetakStruk", false),
+            CetakLogoStruk = TryGetBoolFlag(d, "cetakLogoStruk", false),
+            HasCompanyLogo = !string.IsNullOrWhiteSpace(TryGetString(d, "companyLogoFile")),
+            UkuranKertasStruk = string.IsNullOrWhiteSpace(TryGetString(d, "ukuranKertasStruk")) ? "58" : TryGetString(d, "ukuranKertasStruk")!,
+            AktifMultiSatuan = TryGetBoolFlag(d, "aktifMultiSatuan", true),
+            TampilHrgGrosir = TryGetBoolFlag(d, "tampilHrgGrosir", false),
+            TampilBhpTransaksi = TryGetBoolFlag(d, "tampilBhpTransaksi", false),
+            PelangganDefault = string.IsNullOrWhiteSpace(TryGetString(d, "pelangganDefault")) ? "Tunai" : TryGetString(d, "pelangganDefault")!,
+            MasaAktifMemberBulan = Math.Max(1m, TryGetDecimal(d, "masaAktifMemberBulan", 12m)),
+            HadiahMember = TryGetBoolFlag(d, "HADIAH_MEMBER", false),
+            MaxCari = Math.Clamp(maxCariRaw <= 0 ? 100 : maxCariRaw, 10, 500),
+            IdPencarian = string.IsNullOrWhiteSpace(TryGetString(d, "ID_PENCARIAN")) ? "NAMA" : TryGetString(d, "ID_PENCARIAN")!.ToUpperInvariant(),
+            BarcodeSmKode = TryGetBoolFlag(d, "BARCODE_SM_KODE", true),
+            AktifKas = TryGetBoolFlag(d, "AKTIFKAS", false),
+            UsrLogin = TryGetBoolFlag(d, "USR_LOGIN", true),
+            AktifAndroidOnline = TryGetBoolFlag(d, "aktifAndroidOnline", false),
+            AktifSetoranKasir = TryGetBoolFlag(d, "AKTIFSETORANKASIR", true),
+            AktifPromo = TryGetBoolFlag(d, "AKTIF_PROMO", true),
+            AktifLevel = TryGetBoolFlag(d, "AKTIF_LEVEL", true),
+            IjinStokMin = TryGetBoolFlag(d, "IJIN_STOKMIN", true),
+            IjinUserUpdateJual = TryGetBoolFlag(d, "IJIN_USER_UPDATE_JUAL", false),
+            IjinUserUpdateDiskon = TryGetBoolFlag(d, "IJIN_USER_UPDATE_DISKON", false),
             NilaiPoin = TryGetDecimal(d, "NILAI_POIN"),
             MinBeliVoucher = TryGetDecimal(d, "MIN_BELI_VOUCHER"),
             Pembulatan = TryGetDecimal(d, "PEMBULATAN"),
-            FieldNamaStruk = TryGetInt(d, "FIELDNAMASTRUK", 0)
+            ModePembulatan = string.IsNullOrWhiteSpace(TryGetString(d, "modePembulatan")) ? "KEATAS" : TryGetString(d, "modePembulatan")!.ToUpperInvariant(),
+            PpnPersen = TryGetDecimal(d, "ppnPersen"),
+            FieldNamaStruk = TryGetInt(d, "FIELDNAMASTRUK", 0),
+            BlockBelowCost = TryGetBoolFlag(d, "blockBelowCost", false),
+            ProteksiDeleteKasir = TryGetBoolFlag(d, "proteksiDeleteKasir", false),
+            UpdateJmlBarangSama = TryGetBoolFlag(d, "updateJmlBarangSama", true),
+            KonfirmasiCetak = TryGetBoolFlag(d, "KONFIRMASI_CETAK", true),
+            AktifHargaBertingkat = TryGetBoolFlag(d, "aktifHargaBertingkat", true),
+            AktifDualDisplay = TryGetBoolFlag(d, "aktifDualDisplay", false)
         });
     }
 
@@ -163,6 +223,20 @@ public sealed class KasirApiClient : IKasirApiClient
         var r = await SendAsync(HttpMethod.Get, qs, ct: ct);
         if (!r.Success) return new ApiResult<ItemQuoteDto>(false, null, r.Error);
         var d = r.Data;
+        var wholesaleTiers = new List<WholesaleTierDto>();
+        if (TryGetProp(d, "wholesaleTiers", out var tiersEl) && tiersEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var t in tiersEl.EnumerateArray())
+            {
+                decimal pr = TryGetDecimal(t, "harga");
+                if (pr <= 0m) continue;
+                wholesaleTiers.Add(new WholesaleTierDto(
+                    TryGetInt(t, "tier", wholesaleTiers.Count + 1),
+                    TryGetInt(t, "minQty", 0),
+                    TryGetInt(t, "maxQty", 0),
+                    pr));
+            }
+        }
         return new ApiResult<ItemQuoteDto>(true, new ItemQuoteDto(
             TryGetString(d, "kodeBarang") ?? string.Empty,
             TryGetString(d, "namaBarang") ?? string.Empty,
@@ -178,12 +252,21 @@ public sealed class KasirApiClient : IKasirApiClient
             TryGetDecimal(d, "stokAkhir"),
             TryGetString(d, "sumberHarga") ?? "Normal",
             TryGetString(d, "kodeBarangBonus"),
-            TryGetString(d, "namaBarangBonus")));
+            TryGetString(d, "namaBarangBonus"),
+            0m,
+            TryGetInt(d, "dptVoucher", 1),
+            wholesaleTiers));
     }
 
-    public async Task<ApiResult<List<ItemQuoteDto>>> SearchItemsAsync(string query, int limit = 30, CancellationToken ct = default)
+    public Task<ApiResult<List<ItemQuoteDto>>> SearchItemsAsync(string query, int limit = 30, CancellationToken ct = default) =>
+        SearchItemsAsync(query, limit, searchBy: null, ct);
+
+    public async Task<ApiResult<List<ItemQuoteDto>>> SearchItemsAsync(string query, int limit, string? searchBy, CancellationToken ct = default)
     {
-        var r = await SendAsync(HttpMethod.Get, $"api/master/items?q={Uri.EscapeDataString(query ?? "")}&limit={limit}", ct: ct);
+        var qs = $"api/master/items?q={Uri.EscapeDataString(query ?? "")}&limit={limit}";
+        if (!string.IsNullOrWhiteSpace(searchBy))
+            qs += $"&searchBy={Uri.EscapeDataString(searchBy)}";
+        var r = await SendAsync(HttpMethod.Get, qs, ct: ct);
         if (!r.Success || r.Data.ValueKind != JsonValueKind.Array)
             return new ApiResult<List<ItemQuoteDto>>(false, null, r.Error);
 
@@ -192,6 +275,7 @@ public sealed class KasirApiClient : IKasirApiClient
         {
             var sat = TryGetString(it, "SATUAN") ?? "PCS";
             var hj = TryGetDecimal(it, "HRG_JUAL");
+            var tiers = ParseWholesaleTiersFromCatalogRow(it);
             list.Add(new ItemQuoteDto(
                 TryGetString(it, "KODE_BARANG") ?? string.Empty,
                 TryGetString(it, "NAMA_BARANG") ?? string.Empty,
@@ -199,9 +283,44 @@ public sealed class KasirApiClient : IKasirApiClient
                 TryGetDecimal(it, "HRG_BELI"),
                 hj, 0m, 0m, hj,
                 TryGetDecimal(it, "STOK_AKHIR"),
-                "Normal", null, null));
+                "Normal", null, null,
+                0m,
+                TryGetInt(it, "DPT_VOUCHER", 1),
+                tiers));
         }
         return new ApiResult<List<ItemQuoteDto>>(true, list);
+    }
+
+    private static List<WholesaleTierDto> ParseWholesaleTiersFromCatalogRow(JsonElement it)
+    {
+        var list = new List<WholesaleTierDto>();
+        if (TryGetProp(it, "TIERS", out var tiersEl) && tiersEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var t in tiersEl.EnumerateArray())
+            {
+                decimal hrg = TryGetDecimal(t, "harga", TryGetDecimal(t, "HRG"));
+                if (hrg <= 0m) continue;
+                list.Add(new WholesaleTierDto(
+                    TryGetInt(t, "level", TryGetInt(t, "tier", list.Count + 1)),
+                    TryGetInt(t, "minQty", TryGetInt(t, "min", 0)),
+                    TryGetInt(t, "maxQty", TryGetInt(t, "max", 0)),
+                    hrg));
+            }
+        }
+        else
+        {
+            for (int i = 1; i <= 5; i++)
+            {
+                decimal hrg = TryGetDecimal(it, $"HRGTINGKAT{i}");
+                if (hrg <= 0m) continue;
+                list.Add(new WholesaleTierDto(
+                    i,
+                    TryGetInt(it, $"HTINGKAT{i}MIN", 0),
+                    TryGetInt(it, $"HTINGKAT{i}MAX", 0),
+                    hrg));
+            }
+        }
+        return list;
     }
 
     public async Task<ApiResult<List<ItemQuoteDto>>> GetTopItemsAsync(int limit = 40, int days = 30, CancellationToken ct = default)
@@ -425,6 +544,12 @@ public sealed class KasirApiClient : IKasirApiClient
             rec.TotalHemat = totalDisc;
         }
         rec.TotalPoinMember = TryGetInt(r.Data, "totalPoinPelanggan", 0);
+        rec.PpnPersen = TryGetDecimal(r.Data, "ppnPersen");
+        rec.PpnNominal = TryGetDecimal(r.Data, "ppnNominal");
+        rec.PembulatanNominal = TryGetDecimal(r.Data, "pembulatanNominal");
+        rec.Header3 = TryGetString(r.Data, "headerStruk3") ?? string.Empty;
+        rec.CetakLogoStruk = TryGetBool(r.Data, "cetakLogoStruk", false);
+        rec.AutoCetakStruk = TryGetBool(r.Data, "autoCetakStruk", false);
         if (TryGetProp(r.Data, "promoVoucher", out var pv) && pv.ValueKind == JsonValueKind.Object)
         {
             rec.PromoVoucherKode = TryGetString(pv, "KODE_VOUCHER");
@@ -937,6 +1062,17 @@ public sealed class KasirApiClient : IKasirApiClient
     public Task<ApiResult<string>> GetItemImageUrl(string kodeBarang, CancellationToken ct = default) =>
         Task.FromResult(new ApiResult<string>(true, $"{_baseUrl}/api/master/items/{Uri.EscapeDataString(kodeBarang)}/image"));
 
+    public async Task<ApiResult<string>> GetNextCustomerCodeAsync(CancellationToken ct = default)
+    {
+        var r = await SendAsync(HttpMethod.Get, "api/master/customers/next-code", ct: ct);
+        if (!r.Success) return new ApiResult<string>(false, null, r.Error);
+        var code = TryGetString(r.Data, "nextCode") ?? TryGetString(r.Data, "code") ?? "C0001";
+        return new ApiResult<string>(true, code);
+    }
+
+    public Task<ApiResult<byte[]>> DownloadCompanyLogoAsync(CancellationToken ct = default) =>
+        DownloadBytesAsync(HttpMethod.Get, "api/admin/logo", ct: ct);
+
     public Task<ApiResult<bool>> SaveTerminalSettingsAsync(TerminalSettings settings, CancellationToken ct = default)
     {
         try
@@ -1037,6 +1173,15 @@ public sealed class KasirApiClient : IKasirApiClient
         if (!TryGetProp(el, name, out var v)) return fallback;
         if (v.ValueKind is JsonValueKind.True or JsonValueKind.False) return v.GetBoolean();
         if (v.ValueKind == JsonValueKind.Number) return v.GetInt32() != 0;
+        if (v.ValueKind == JsonValueKind.String)
+        {
+            var s = v.GetString()?.Trim();
+            if (int.TryParse(s, out var iv)) return iv != 0;
+            if (bool.TryParse(s, out var bv)) return bv;
+        }
         return fallback;
     }
+
+    private static bool TryGetBoolFlag(JsonElement el, string name, bool fallback) =>
+        TryGetBool(el, name, fallback);
 }

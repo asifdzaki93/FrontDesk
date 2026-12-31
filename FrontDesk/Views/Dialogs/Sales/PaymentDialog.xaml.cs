@@ -18,6 +18,8 @@ public sealed partial class PaymentDialog : ContentDialog
 
     public PaymentDialogViewModel ViewModel { get; }
     public SaleCreatedDto? CreatedSale => ViewModel.CreatedSale;
+    public CustomerStatusModel SelectedCustomer => ViewModel.CurrentCustomer;
+    public bool CustomerChangedInDialog => ViewModel.CustomerChangedInDialog;
     public bool ShouldPrintReceipt => ViewModel.ShouldPrintReceipt;
     public bool ShouldOpenDrawer => ViewModel.ShouldOpenDrawer;
 
@@ -34,7 +36,8 @@ public sealed partial class PaymentDialog : ContentDialog
             posVm.GrandTotal,
             posVm.ActiveCartPromo,
             posVm.ActivePendingNotrans,
-            posVm.Banks);
+            posVm.Banks,
+            posVm.ActiveSupervisorOverrideToken);
         DataContext = ViewModel;
         InitializeComponent();
 
@@ -45,6 +48,12 @@ public sealed partial class PaymentDialog : ContentDialog
             PaymentSelectorBar,
             [TunaiTabPanel, KartuTabPanel, VoucherTabPanel, PoinTabPanel, KreditTabPanel],
             enableFunctionKeysF1ToF5: true);
+
+        PaymentSelectorBar.SelectionChanged += (_, _) =>
+        {
+            if (PaymentSelectorBar.SelectedItem == PaymentSelectorBar.Items[4] && ViewModel.ShowInlineMemberPicker)
+                MemberSearchBox.Focus(FocusState.Programmatic);
+        };
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         ActualThemeChanged += (_, _) => ApplySettlementVisualState();
@@ -98,6 +107,19 @@ public sealed partial class PaymentDialog : ContentDialog
         if (e.Key != VirtualKey.Enter) return;
         e.Handled = true;
         await ViewModel.AddVoucherAsync();
+    }
+
+    private async void OnMemberSearchKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter) return;
+        e.Handled = true;
+        await ViewModel.SearchCreditMembersAsync();
+    }
+
+    private async void OnCreditMemberItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is CustomerStatusModel member)
+            await ViewModel.SelectCreditMemberAsync(member.KodePelanggan);
     }
 
     private async void OnPickVoucherClick(object sender, RoutedEventArgs e)

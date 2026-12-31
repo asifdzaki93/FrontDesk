@@ -16,6 +16,7 @@ public sealed partial class MainWindow : WindowEx
 
     public bool IsFullScreen => AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen;
     public ElementTheme CurrentTheme => RootGrid.ActualTheme;
+    internal bool SuppressExitOnClose { get; set; }
     public event Action? WindowClosing;
 
     public MainWindow(INavigationService navigationService, IDialogService dialogService)
@@ -27,17 +28,24 @@ public sealed partial class MainWindow : WindowEx
         ThemeResourceHelper.ApplyBackdropOrFallback(this, RootGrid);
         TryConfigureTitleBar();
 
+        if (App.CurrentTheme is ElementTheme.Light or ElementTheme.Dark)
+            RootGrid.RequestedTheme = App.CurrentTheme;
+
         dialogService.SetXamlRootProvider(() => RootGrid.XamlRoot);
         dialogService.SetThemeProvider(() => RootGrid.ActualTheme);
         navigationService.AttachWindow(this, RootFrame);
 
         AppWindow.Closing += OnAppWindowClosing;
         Closed += (_, _) => WindowClosing?.Invoke();
-
-        navigationService.NavigateToLogin();
     }
 
     public void SetCloseGuard(Func<Task<bool>>? guard) => _closeGuard = guard;
+
+    internal void SuppressCloseGuard()
+    {
+        _closeGuard = null;
+        _allowClose = true;
+    }
 
     private void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
@@ -155,8 +163,10 @@ public sealed partial class MainWindow : WindowEx
 
     public void ToggleTheme()
     {
-        RootGrid.RequestedTheme = RootGrid.ActualTheme == ElementTheme.Dark
+        var next = RootGrid.ActualTheme == ElementTheme.Dark
             ? ElementTheme.Light
             : ElementTheme.Dark;
+        RootGrid.RequestedTheme = next;
+        App.CurrentTheme = next;
     }
 }

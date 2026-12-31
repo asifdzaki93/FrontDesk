@@ -38,11 +38,20 @@ public sealed partial class CustomerDisplayWindow : WindowEx
     {
         try
         {
+            var term = App.GetService<FrontDesk.Core.Contracts.ISessionState>().Terminal;
+            if (!term.ImagePreview)
+            {
+                ViewModel.HasPromoSlides = false;
+                ViewModel.CurrentSlideUri = null;
+                return;
+            }
+
             await ViewModel.LoadPromoSlidesAsync();
             UpdateSlideImageSource();
             if (ViewModel.SlideCount > 1)
             {
-                _slideTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+                int sec = Math.Clamp(term.ImageTimerSeconds, 1, 60);
+                _slideTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(sec) };
                 _slideTimer.Tick += OnSlideTimerTick;
                 _slideTimer.Start();
             }
@@ -97,14 +106,17 @@ public sealed partial class CustomerDisplayWindow : WindowEx
     {
         try
         {
+            var term = App.GetService<FrontDesk.Core.Contracts.ISessionState>().Terminal;
             var displays = DisplayArea.FindAll();
+            int idx = Math.Max(0, term.DualDisplayMonitorIndex);
             if (displays.Count > 1)
             {
-                AppWindow.MoveAndResize(displays[1].WorkArea);
+                int targetIdx = idx < displays.Count ? idx : 1;
+                AppWindow.MoveAndResize(displays[targetIdx].WorkArea);
             }
             else
             {
-                AppWindow.Resize(new Windows.Graphics.SizeInt32(1024, 640));
+                AppWindow.Resize(new global::Windows.Graphics.SizeInt32(1024, 640));
             }
         }
         catch (Exception ex)

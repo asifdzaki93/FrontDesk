@@ -11,16 +11,17 @@ public sealed partial class QuickMemberDialog : ContentDialog
     public QuickMemberDialogViewModel ViewModel { get; }
     public string? SavedCustomerCode => ViewModel.SavedCustomerCode;
 
-    public QuickMemberDialog(IKasirApiClient api, CustomerStatusModel? existing = null)
+    public QuickMemberDialog(IKasirApiClient api, CustomerStatusModel? existing = null, decimal masaAktifMemberBulan = 12m)
     {
-        ViewModel = new QuickMemberDialogViewModel(api, existing);
+        ViewModel = new QuickMemberDialogViewModel(api, existing, masaAktifMemberBulan);
         DataContext = ViewModel;
         InitializeComponent();
 
-        Opened += (_, _) =>
+        Opened += async (_, _) =>
         {
+            await ViewModel.InitializeAsync();
             if (ViewModel.IsEditMode) NamaBox.Focus(FocusState.Programmatic);
-            else KodeBox.Focus(FocusState.Programmatic);
+            else NamaBox.Focus(FocusState.Programmatic);
         };
         Closed += (_, _) => ViewModel.Dispose();
     }

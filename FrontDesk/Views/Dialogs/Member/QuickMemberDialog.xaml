@@ -125,7 +125,7 @@
                 Grid.Column="2"
                 VerticalAlignment="Bottom"
                 Command="{x:Bind ViewModel.ExtendOneYearCommand}"
-                Content="+12 Bulan" />
+                Content="{x:Bind ViewModel.ExtendButtonText, Mode=OneWay}" />
             <CheckBox
                 Grid.Column="3"
                 Margin="6,0,0,4"

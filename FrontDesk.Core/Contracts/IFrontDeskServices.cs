@@ -4,6 +4,8 @@ namespace FrontDesk.Core.Contracts;
 
 public sealed record ApiResult<T>(bool Success, T? Data, string? Error = null);
 
+public sealed record SupervisorAuthResult(string SupervisorName, string SupervisorId, string OverrideToken);
+
 public interface ISessionState
 {
     UserSession? CurrentUser { get; set; }
@@ -21,14 +23,29 @@ public interface IKasirApiClient : IDisposable
     Task<ApiResult<bool>> CheckHealthAsync(CancellationToken ct = default);
     Task<ApiResult<UserSession>> LoginAsync(string usrId, string password, CancellationToken ct = default);
     Task<ApiResult<string>> VerifySupervisorAsync(string usrId, string password, CancellationToken ct = default);
+    async Task<ApiResult<SupervisorAuthResult>> VerifySupervisorDetailAsync(string usrId, string password, CancellationToken ct = default)
+    {
+        var r = await VerifySupervisorAsync(usrId, password, ct);
+        return r.Success && r.Data is not null
+            ? new ApiResult<SupervisorAuthResult>(true, new SupervisorAuthResult(r.Data, usrId, string.Empty))
+            : new ApiResult<SupervisorAuthResult>(false, null, r.Error);
+    }
+    Task<ApiResult<bool>> RecordPosAuditEventAsync(string target, string keterangan, string aksi = "OVERRIDE", string? supervisorOverrideToken = null, CancellationToken ct = default) =>
+        Task.FromResult(new ApiResult<bool>(true, true));
     Task<ApiResult<StoreRuntimeSettings>> GetStoreSettingsAsync(CancellationToken ct = default);
     Task<ApiResult<ItemQuoteDto>> QuoteItemAsync(string code, decimal qty = 1, string? customer = null, string? unit = null, CancellationToken ct = default);
     Task<ApiResult<List<ItemQuoteDto>>> SearchItemsAsync(string query, int limit = 30, CancellationToken ct = default);
+    Task<ApiResult<List<ItemQuoteDto>>> SearchItemsAsync(string query, int limit, string? searchBy, CancellationToken ct = default) =>
+        SearchItemsAsync(query, limit, ct);
     Task<ApiResult<List<ItemQuoteDto>>> GetTopItemsAsync(int limit = 40, int days = 30, CancellationToken ct = default);
     Task<ApiResult<List<UnitOption>>> GetItemUnitsAsync(string kodeBarang, CancellationToken ct = default);
     Task<ApiResult<CartPromoDto?>> EvaluateCartPromoAsync(decimal total, CancellationToken ct = default);
     Task<ApiResult<CustomerStatusModel>> GetCustomerStatusAsync(string kodePelanggan, CancellationToken ct = default);
     Task<ApiResult<List<CustomerStatusModel>>> SearchCustomersAsync(string query, CancellationToken ct = default);
+    Task<ApiResult<string>> GetNextCustomerCodeAsync(CancellationToken ct = default) =>
+        Task.FromResult(new ApiResult<string>(true, "C0001"));
+    Task<ApiResult<byte[]>> DownloadCompanyLogoAsync(CancellationToken ct = default) =>
+        Task.FromResult(new ApiResult<byte[]>(false, null, "Belum didukung."));
     Task<ApiResult<string>> RenewCustomerAsync(string kodePelanggan, int months = 12, CancellationToken ct = default);
     Task<ApiResult<List<BankOption>>> GetBanksAsync(CancellationToken ct = default);
     Task<ApiResult<VoucherCheckDto>> ValidateVoucherAsync(string kodeVoucher, CancellationToken ct = default);

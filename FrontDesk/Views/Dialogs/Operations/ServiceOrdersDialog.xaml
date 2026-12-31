@@ -137,7 +137,12 @@
                         Style="{StaticResource SubtleCardStyle}"
                         Visibility="{x:Bind ViewModel.IsOrdersEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
-                            <FontIcon HorizontalAlignment="Center" FontSize="26" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE90F;" />
+                            <Image
+                                Width="48"
+                                Height="48"
+                                HorizontalAlignment="Center"
+                                Source="ms-appx:///Assets/Visuals/Fluent3D/wrench_3d.png"
+                                Stretch="Uniform" />
                             <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" Text="Belum Ada Data Service" />
                             <TextBlock HorizontalAlignment="Center" FontSize="12" Foreground="{ThemeResource ChartAxisTextBrush}" Text="Tambahkan order baru di tab Service Baru." />
                         </StackPanel>
@@ -226,7 +231,12 @@
                         Style="{StaticResource SubtleCardStyle}"
                         Visibility="{x:Bind ViewModel.IsInstallmentsEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
-                            <FontIcon HorizontalAlignment="Center" FontSize="26" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE9D9;" />
+                            <Image
+                                Width="48"
+                                Height="48"
+                                HorizontalAlignment="Center"
+                                Source="ms-appx:///Assets/Visuals/Fluent3D/wrench_3d.png"
+                                Stretch="Uniform" />
                             <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" Text="Tidak Ada Jadwal Cicilan" />
                             <TextBlock HorizontalAlignment="Center" FontSize="12" Foreground="{ThemeResource ChartAxisTextBrush}" Text="Order service yang dipilih dibayar lunas." />
                         </StackPanel>

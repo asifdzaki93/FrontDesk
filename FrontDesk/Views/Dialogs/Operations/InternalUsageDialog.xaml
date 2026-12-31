@@ -69,7 +69,12 @@
                 Style="{StaticResource SubtleCardStyle}"
                 Visibility="{x:Bind ViewModel.IsLinesEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
-                    <FontIcon HorizontalAlignment="Center" FontSize="26" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE7B8;" />
+                    <Image
+                        Width="48"
+                        Height="48"
+                        HorizontalAlignment="Center"
+                        Source="ms-appx:///Assets/Visuals/Fluent3D/package_3d.png"
+                        Stretch="Uniform" />
                     <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" Text="Daftar Barang Kosong" />
                     <TextBlock HorizontalAlignment="Center" FontSize="12" Foreground="{ThemeResource ChartAxisTextBrush}" Text="Scan barcode barang yang dipakai untuk keperluan toko." />
                 </StackPanel>

@@ -162,7 +162,12 @@
                         Style="{StaticResource SubtleCardStyle}"
                         Visibility="{x:Bind ViewModel.IsHistoryEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
-                            <FontIcon HorizontalAlignment="Center" FontSize="26" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE8C7;" />
+                            <Image
+                            Width="48"
+                            Height="48"
+                            HorizontalAlignment="Center"
+                            Source="ms-appx:///Assets/Visuals/Fluent3D/ledger_3d.png"
+                            Stretch="Uniform" />
                             <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" Text="Belum Ada Riwayat Kas" />
                             <TextBlock HorizontalAlignment="Center" FontSize="12" Foreground="{ThemeResource ChartAxisTextBrush}" Text="Transaksi kas masuk &amp; keluar akan tampil di sini." />
                         </StackPanel>

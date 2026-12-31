@@ -14,11 +14,17 @@ public sealed partial class CartLineEditDialog : ContentDialog
     public decimal NewHarga => ViewModel.NewHarga;
     public decimal NewDiscPct => ViewModel.NewDiscPct;
     public decimal NewDiscRp => ViewModel.NewDiscRp;
+    public string? SupervisorOverrideToken => ViewModel.SupervisorOverrideToken;
 
     public CartLineEditDialog(CartItemModel item, bool canEditPrice, bool canEditDiscount)
     {
-        bool touch = App.GetService<ISessionState>().Terminal.TouchMode;
-        ViewModel = new CartLineEditDialogViewModel(item, canEditPrice, canEditDiscount, touch);
+        var session = App.GetService<ISessionState>();
+        var api = App.GetService<IKasirApiClient>();
+        bool touch = session.Terminal.TouchMode;
+        bool blockBelowCost = session.StoreSettings.BlockBelowCost;
+        bool isPriv = session.CurrentUser?.IsAdminOrSupervisor == true;
+        bool allowMultiUnit = session.StoreSettings.AktifMultiSatuan;
+        ViewModel = new CartLineEditDialogViewModel(item, canEditPrice, canEditDiscount, touch, blockBelowCost, isPriv, api, allowMultiUnit);
         DataContext = ViewModel;
         InitializeComponent();
 

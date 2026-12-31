@@ -16,12 +16,14 @@ public sealed partial class TerminalSettingsDialog : ContentDialog
 
     public TerminalSettingsDialog(IKasirApiClient api, IHardwareBridgeService hardware, TerminalSettings settings)
     {
-        ViewModel = new TerminalSettingsDialogViewModel(api, hardware, settings);
+        var storeSettings = App.GetService<ISessionState>().StoreSettings;
+        ViewModel = new TerminalSettingsDialogViewModel(api, hardware, settings, storeSettings);
         _printService = App.GetService<ISimposPrintService>();
         DataContext = ViewModel;
         InitializeComponent();
 
         LoadPrinterProfiles();
+        PopulateMonitors();
 
         DialogKeyboardHelper.WireSelectorBarShortcuts(
             this,
@@ -32,6 +34,44 @@ public sealed partial class TerminalSettingsDialog : ContentDialog
         Closed += (_, _) => ViewModel.Dispose();
     }
 
+    private void PopulateMonitors()
+    {
+        try
+        {
+            var displays = Microsoft.UI.Windowing.DisplayArea.FindAll();
+            if (displays.Count > 0)
+            {
+                ViewModel.MonitorOptions.Clear();
+                for (int i = 0; i < displays.Count; i++)
+                {
+                    var d = displays[i];
+                    var role = d.IsPrimary ? "Utama" : $"Sekunder {i + 1}";
+                    ViewModel.MonitorOptions.Add($"Monitor {i + 1} ({role} • {d.WorkArea.Width}×{d.WorkArea.Height})");
+                }
+                ViewModel.SelectedDualDisplayMonitorIndex = Math.Clamp(ViewModel.SelectedDualDisplayMonitorIndex, 0, Math.Max(0, displays.Count - 1));
+            }
+        }
+        catch { /* fallback default MonitorOptions */ }
+    }
+
+    private static int BaudToIndex(int baud) => baud switch
+    {
+        9600 => 0,
+        19200 => 1,
+        38400 => 2,
+        57600 => 3,
+        _ => 4
+    };
+
+    private static int IndexToBaud(int idx) => idx switch
+    {
+        0 => 9600,
+        1 => 19200,
+        2 => 38400,
+        3 => 57600,
+        _ => 115200
+    };
+
     private void LoadPrinterProfiles()
     {
         _printService.ReloadConfig();
@@ -39,11 +79,17 @@ public sealed partial class TerminalSettingsDialog : ContentDialog
 
         ReceiptTransportCombo.SelectedIndex = (int)cfg.Receipt.Transport;
         ReceiptPortBox.Text = cfg.Receipt.PortName;
+        ViewModel.SelectedReceiptBaudIndex = BaudToIndex(cfg.Receipt.SerialBaudRate);
         ReceiptHostBox.Text = cfg.Receipt.Host;
         ReceiptTcpPortBox.Value = cfg.Receipt.TcpPort;
         ReceiptFeedBox.Value = cfg.Receipt.FeedLinesAfter;
         ReceiptCopiesBox.Value = cfg.Receipt.Copies;
         ReceiptAutoCutCheck.IsChecked = cfg.Receipt.AutoCut;
+        ViewModel.ReceiptEnabled = cfg.Receipt.Enabled;
+        ViewModel.UseServerPrintBehavior = cfg.UseServerPrintBehavior;
+        ViewModel.LocalAutoPrint = cfg.LocalAutoPrint;
+        ViewModel.LocalPrintLogoOnReceipt = cfg.LocalPrintLogoOnReceipt;
+        ViewModel.ScanBeepEnabled = cfg.ScanBeepEnabled;
         if (string.IsNullOrWhiteSpace(ViewModel.PrinterName) && !string.IsNullOrWhiteSpace(cfg.Receipt.Name))
             ViewModel.PrinterName = cfg.Receipt.Name;
         UpdateReceiptTransportVisibility();
@@ -55,6 +101,13 @@ public sealed partial class TerminalSettingsDialog : ContentDialog
         LabelHostBox.Text = cfg.Label.Host;
         LabelTcpPortBox.Value = cfg.Label.TcpPort;
         LabelDpiCombo.SelectedIndex = cfg.Label.Dpi >= 280 ? 1 : 0;
+        ViewModel.LabelCopiesDouble = Math.Clamp(cfg.Label.Copies, 1, 100);
+        ViewModel.LabelShowStoreName = cfg.Label.LabelShowStoreName;
+        ViewModel.LabelShowName = cfg.Label.LabelShowName;
+        ViewModel.LabelShowPrice = cfg.Label.LabelShowPrice;
+        ViewModel.LabelShowUnit = cfg.Label.LabelShowUnit;
+        ViewModel.LabelShowPlu = cfg.Label.LabelShowPlu;
+        ViewModel.LabelShowRackCode = cfg.Label.LabelShowRackCode;
         SelectPresetItem(cfg.Label.LabelPreset);
         UpdateLabelTransportVisibility();
 
@@ -62,6 +115,13 @@ public sealed partial class TerminalSettingsDialog : ContentDialog
         DocPaperCombo.SelectedIndex = (int)cfg.Document.PaperSize;
         DocCopiesBox.Value = cfg.Document.Copies;
         DocFallbackOpenCheck.IsChecked = cfg.SilentFallbackToOpenPdf;
+
+        ViewModel.DrawerEnabled = cfg.Drawer.Enabled;
+        ViewModel.DrawerAutoOpenOnCash = cfg.Drawer.AutoOpenOnCash;
+        ViewModel.SelectedDrawerBaudIndex = BaudToIndex(cfg.Drawer.SerialBaudRate);
+        ViewModel.VfdEnabled = cfg.Vfd.Enabled;
+        ViewModel.VfdPortName = cfg.Vfd.PortName;
+        ViewModel.SelectedVfdBaudIndex = BaudToIndex(cfg.Vfd.BaudRate);
     }
 
     private void SelectPresetItem(string presetCode)
@@ -82,9 +142,11 @@ public sealed partial class TerminalSettingsDialog : ContentDialog
     {
         var cfg = _printService.Config;
 
+        cfg.Receipt.Enabled = ViewModel.ReceiptEnabled;
         cfg.Receipt.Transport = (PrinterTransportMode)Math.Clamp(ReceiptTransportCombo.SelectedIndex, 0, 2);
         cfg.Receipt.Name = PrinterCombo.Text?.Trim() ?? string.Empty;
         cfg.Receipt.PortName = string.IsNullOrWhiteSpace(ReceiptPortBox.Text) ? "LPT1" : ReceiptPortBox.Text.Trim();
+        cfg.Receipt.SerialBaudRate = IndexToBaud(ViewModel.SelectedReceiptBaudIndex);
         cfg.Receipt.Host = ReceiptHostBox.Text?.Trim() ?? string.Empty;
         cfg.Receipt.TcpPort = double.IsNaN(ReceiptTcpPortBox.Value) ? 9100 : Math.Clamp((int)ReceiptTcpPortBox.Value, 1, 65535);
         cfg.Receipt.ReceiptColumns = ViewModel.SelectedPaperSizeIndex == 1 ? 32 : 40;
@@ -99,17 +161,35 @@ public sealed partial class TerminalSettingsDialog : ContentDialog
         cfg.Label.Host = LabelHostBox.Text?.Trim() ?? string.Empty;
         cfg.Label.TcpPort = double.IsNaN(LabelTcpPortBox.Value) ? 9100 : Math.Clamp((int)LabelTcpPortBox.Value, 1, 65535);
         cfg.Label.Dpi = LabelDpiCombo.SelectedIndex == 1 ? 300 : 203;
+        cfg.Label.Copies = double.IsNaN(ViewModel.LabelCopiesDouble) ? 1 : Math.Clamp((int)Math.Round(ViewModel.LabelCopiesDouble), 1, 100);
+        cfg.Label.LabelShowStoreName = ViewModel.LabelShowStoreName;
+        cfg.Label.LabelShowName = ViewModel.LabelShowName;
+        cfg.Label.LabelShowPrice = ViewModel.LabelShowPrice;
+        cfg.Label.LabelShowUnit = ViewModel.LabelShowUnit;
+        cfg.Label.LabelShowPlu = ViewModel.LabelShowPlu;
+        cfg.Label.LabelShowRackCode = ViewModel.LabelShowRackCode;
         ApplyLabelPreset((LabelPresetCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "a4_3x8", cfg.Label);
 
         cfg.Document.Name = DocPrinterCombo.Text?.Trim() ?? string.Empty;
         cfg.Document.PaperSize = (DocumentPaperSize)Math.Clamp(DocPaperCombo.SelectedIndex, 0, 3);
         cfg.Document.Copies = double.IsNaN(DocCopiesBox.Value) ? 1 : Math.Clamp((int)DocCopiesBox.Value, 1, 10);
 
+        cfg.Drawer.Enabled = ViewModel.DrawerEnabled;
+        cfg.Drawer.AutoOpenOnCash = ViewModel.DrawerAutoOpenOnCash;
         cfg.Drawer.UseReceiptPrinter = ViewModel.CashierPrinterUsb;
         cfg.Drawer.PortName = string.IsNullOrWhiteSpace(ViewModel.PortCashDrawer) ? "USB1" : ViewModel.PortCashDrawer.Trim();
+        cfg.Drawer.SerialBaudRate = IndexToBaud(ViewModel.SelectedDrawerBaudIndex);
         var code = TerminalSettings.ParseByteCsv(ViewModel.DrawerCodeCsv);
         if (code.Length > 0) cfg.Drawer.PulseCode = code;
 
+        cfg.Vfd.Enabled = ViewModel.VfdEnabled;
+        cfg.Vfd.PortName = string.IsNullOrWhiteSpace(ViewModel.VfdPortName) ? "COM2" : ViewModel.VfdPortName.Trim();
+        cfg.Vfd.BaudRate = IndexToBaud(ViewModel.SelectedVfdBaudIndex);
+
+        cfg.UseServerPrintBehavior = ViewModel.UseServerPrintBehavior;
+        cfg.LocalAutoPrint = ViewModel.LocalAutoPrint;
+        cfg.LocalPrintLogoOnReceipt = ViewModel.LocalPrintLogoOnReceipt;
+        cfg.ScanBeepEnabled = ViewModel.ScanBeepEnabled;
         cfg.PrinterConfirm = ViewModel.PrinterConfirm;
         cfg.SilentFallbackToOpenPdf = DocFallbackOpenCheck.IsChecked == true;
         return cfg;
@@ -146,8 +226,18 @@ public sealed partial class TerminalSettingsDialog : ContentDialog
         if (PrinterCombo is null) return;
         int idx = ReceiptTransportCombo.SelectedIndex;
         PrinterCombo.Visibility = idx == 0 ? Visibility.Visible : Visibility.Collapsed;
-        ReceiptPortBox.Visibility = idx == 1 ? Visibility.Visible : Visibility.Collapsed;
+        ReceiptPortGrid.Visibility = idx == 1 ? Visibility.Visible : Visibility.Collapsed;
         ReceiptTcpGrid.Visibility = idx == 2 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void OnTestVfdClick(object sender, RoutedEventArgs e)
+    {
+        ViewModel.ErrorMessage = string.Empty;
+        ViewModel.InfoMessage = string.Empty;
+        _printService.SaveConfig(CollectConfigFromUi());
+        var (ok, err) = await _printService.SendVfdMessageAsync("SELAMAT DATANG", "SIMPOS FRONTDESK OK");
+        if (ok) ViewModel.InfoMessage = "Pesan uji coba terkirim ke VFD Pole Display!";
+        else ViewModel.ErrorMessage = err ?? "Gagal mengirim pesan ke VFD Pole Display.";
     }
 
     private void UpdateLabelTransportVisibility()

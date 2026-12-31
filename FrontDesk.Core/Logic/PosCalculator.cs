@@ -7,6 +7,18 @@ public sealed record PaymentSettlementResult(
     decimal TotalKredit,
     bool IsValid);
 
+public sealed record TotalsBreakdownResult(
+    decimal SubtotalItems,
+    decimal DiskonFaktur,
+    decimal Potongan,
+    decimal DppNet,
+    decimal PpnNominal,
+    decimal BiayaLain,
+    decimal AdminKartuNilai,
+    decimal BiayaAdminKredit,
+    decimal RoundingAdjustment,
+    decimal GrandTotal);
+
 public sealed record SetoranCalcResult(
     decimal TotalTunaiFisik,
     decimal TotalPengeluaran,
@@ -16,6 +28,49 @@ public sealed record SetoranCalcResult(
 
 public static class PosCalculator
 {
+    public static TotalsBreakdownResult ComputeTotalsBreakdown(
+        decimal subtotalItems,
+        decimal diskonFakturPersen,
+        decimal potongan,
+        decimal ppnPersen,
+        decimal biayaLain,
+        decimal adminKartuNilai,
+        decimal biayaAdminKredit,
+        decimal pembulatan = 0m,
+        string? modePembulatan = "KEATAS")
+    {
+        decimal diskonFaktur = diskonFakturPersen > 0m
+            ? Math.Round(subtotalItems * (diskonFakturPersen / 100m), 2, MidpointRounding.AwayFromZero)
+            : 0m;
+        decimal dppNet = Math.Max(0m, subtotalItems - diskonFaktur - Math.Max(0m, potongan));
+        decimal ppnNominal = ppnPersen > 0m
+            ? Math.Round(dppNet * (ppnPersen / 100m), 2, MidpointRounding.AwayFromZero)
+            : 0m;
+        decimal beforeRound = Math.Max(0m, dppNet + ppnNominal + Math.Max(0m, biayaLain) + Math.Max(0m, adminKartuNilai) + Math.Max(0m, biayaAdminKredit));
+        decimal grandTotal = beforeRound;
+        if (pembulatan > 1m)
+        {
+            var mode = (modePembulatan ?? "KEATAS").Trim().ToUpperInvariant();
+            grandTotal = mode switch
+            {
+                "KEATAS" => Math.Ceiling(beforeRound / pembulatan) * pembulatan,
+                "KEBAWAH" => Math.Floor(beforeRound / pembulatan) * pembulatan,
+                _ => Math.Round(beforeRound / pembulatan, 0, MidpointRounding.AwayFromZero) * pembulatan
+            };
+        }
+        return new TotalsBreakdownResult(
+            subtotalItems,
+            diskonFaktur,
+            Math.Max(0m, potongan),
+            dppNet,
+            ppnNominal,
+            Math.Max(0m, biayaLain),
+            Math.Max(0m, adminKartuNilai),
+            Math.Max(0m, biayaAdminKredit),
+            grandTotal - beforeRound,
+            grandTotal);
+    }
+
     /// <summary>
     /// Identik dengan perhitungan Grand Total di FrmBayarPenjualan / PosService.
     /// </summary>
@@ -26,15 +81,45 @@ public static class PosCalculator
         decimal biayaLain,
         decimal adminKartuNilai,
         decimal biayaAdminKredit,
-        decimal pembulatan = 0m)
+        decimal pembulatan = 0m,
+        decimal ppnPersen = 0m,
+        string? modePembulatan = "TERDEKAT") =>
+        ComputeTotalsBreakdown(
+            subtotalItems,
+            diskonFakturPersen,
+            potongan,
+            ppnPersen,
+            biayaLain,
+            adminKartuNilai,
+            biayaAdminKredit,
+            pembulatan,
+            modePembulatan).GrandTotal;
+
+    public static IReadOnlyList<string> EvaluateBelowCostLines(
+        IEnumerable<(string NamaBarang, decimal HargaBeli, decimal QtyDasar, decimal Subtotal)> lines,
+        decimal diskonFakturPersen = 0m,
+        decimal potongan = 0m,
+        decimal nilaiVoucher = 0m)
     {
+        var list = lines.ToList();
+        decimal subtotalItems = list.Sum(x => Math.Max(0m, x.Subtotal));
         decimal diskonFaktur = diskonFakturPersen > 0m
             ? Math.Round(subtotalItems * (diskonFakturPersen / 100m), 2, MidpointRounding.AwayFromZero)
             : 0m;
-        decimal raw = Math.Max(0m, subtotalItems - diskonFaktur - potongan + biayaLain + adminKartuNilai + biayaAdminKredit);
-        if (pembulatan > 1m)
-            raw = Math.Round(raw / pembulatan, 0, MidpointRounding.AwayFromZero) * pembulatan;
-        return raw;
+        decimal keepRatio = subtotalItems > 0m
+            ? Math.Max(0m, subtotalItems - diskonFaktur - Math.Max(0m, potongan) - Math.Max(0m, nilaiVoucher)) / subtotalItems
+            : 1m;
+
+        var violations = new List<string>();
+        foreach (var l in list)
+        {
+            if (l.HargaBeli <= 0m || l.QtyDasar <= 0m) continue;
+            decimal netTotal = Math.Max(0m, l.Subtotal * keepRatio);
+            decimal unitNet = netTotal / l.QtyDasar;
+            if (unitNet + 0.01m < l.HargaBeli)
+                violations.Add($"{l.NamaBarang} (Neto Rp {unitNet:N0} < Modal Rp {l.HargaBeli:N0})");
+        }
+        return violations;
     }
 
     /// <summary>
@@ -107,7 +192,10 @@ public static class PosCalculator
     }
 
     /// <summary>
-    /// Identik dengan FrmZSetoranKasir: membandingkan uang fisik + pengeluaran kasir terhadap modal awal + penjualan tunai bersih.
+    /// Rumus Tunggal Setoran Kasir (sinkron dengan KasirApiService &amp; BackOffice):
+    /// Target Laci (ExpectedDrawer) = Saldo Awal + Penjualan Tunai Sistem - Pengeluaran Kasir
+    /// Uang Fisik Disetor (TotalUangSetoran) = Total Pecahan Fisik
+    /// Selisih = Uang Fisik Disetor - Target Laci
     /// </summary>
     public static SetoranCalcResult ComputeSetoran(
         decimal saldoAwal,
@@ -117,8 +205,8 @@ public static class PosCalculator
     {
         decimal fisik = tunaiSubtotals.Sum();
         decimal keluar = keluarSubtotals.Sum();
-        decimal totalSetor = fisik + keluar;
-        decimal expectedDrawer = saldoAwal + expectedTunai;
+        decimal totalSetor = fisik;
+        decimal expectedDrawer = saldoAwal + expectedTunai - keluar;
         decimal selisih = totalSetor - expectedDrawer;
         return new SetoranCalcResult(fisik, keluar, totalSetor, expectedDrawer, selisih);
     }

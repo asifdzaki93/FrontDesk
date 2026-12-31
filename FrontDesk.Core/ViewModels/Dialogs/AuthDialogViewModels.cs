@@ -90,6 +90,8 @@ public sealed partial class SupervisorAuthDialogViewModel : DialogViewModelBase
 
     public bool IsAuthorized { get; private set; }
     public string? AuthorizedBy { get; private set; }
+    public string? AuthorizedId { get; private set; }
+    public string? OverrideToken { get; private set; }
 
     public SupervisorAuthDialogViewModel(IKasirApiClient api, string actionTitle)
     {
@@ -107,15 +109,17 @@ public sealed partial class SupervisorAuthDialogViewModel : DialogViewModelBase
         if (!ValidateForm())
             return false;
 
-        var res = await _api.VerifySupervisorAsync(UsrId.Trim(), Password, ct);
-        if (!res.Success)
+        var res = await _api.VerifySupervisorDetailAsync(UsrId.Trim(), Password, ct);
+        if (!res.Success || res.Data is null)
         {
             ErrorMessage = res.Error ?? "Verifikasi otorisasi gagal.";
             return false;
         }
 
         IsAuthorized = true;
-        AuthorizedBy = res.Data;
+        AuthorizedBy = res.Data.SupervisorName;
+        AuthorizedId = res.Data.SupervisorId;
+        OverrideToken = res.Data.OverrideToken;
         return true;
     });
 }

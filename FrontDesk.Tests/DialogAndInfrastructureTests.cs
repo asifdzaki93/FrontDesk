@@ -364,6 +364,311 @@ public sealed class DialogAndInfrastructureTests
         Assert.Contains("BUKTI RETUR PENJUALAN", vm.ReturnSummaryText);
     }
 
+    [Fact]
+    public async Task KasirApiClient_GetStoreSettingsAsync_MapsExtendedPoliciesAndTaxRounding()
+    {
+        var json = """
+            {
+              "success": true,
+              "data": {
+                "NAMA_PERUSAHAAN": "TOKO MAJU",
+                "GUDANG_PENJUALAN": "GD02",
+                "IJIN_USER_UPDATE_DISKON": 0,
+                "PEMBULATAN": 100,
+                "modePembulatan": "KEATAS",
+                "ppnPersen": "11",
+                "blockBelowCost": "1",
+                "proteksiDeleteKasir": "1",
+                "updateJmlBarangSama": "0",
+                "KONFIRMASI_CETAK": 0,
+                "aktifDualDisplay": "1"
+              }
+            }
+            """;
+        using var http = new HttpClient(new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            })));
+        using var client = new KasirApiClient("http://localhost:5050", http);
+
+        var res = await client.GetStoreSettingsAsync();
+        Assert.True(res.Success);
+        Assert.NotNull(res.Data);
+        Assert.Equal("TOKO MAJU", res.Data!.NamaPerusahaan);
+        Assert.Equal(100m, res.Data.Pembulatan);
+        Assert.Equal("KEATAS", res.Data.ModePembulatan);
+        Assert.Equal(11m, res.Data.PpnPersen);
+        Assert.True(res.Data.BlockBelowCost);
+        Assert.True(res.Data.ProteksiDeleteKasir);
+        Assert.False(res.Data.UpdateJmlBarangSama);
+        Assert.False(res.Data.KonfirmasiCetak);
+        Assert.True(res.Data.AktifDualDisplay);
+    }
+
+    [Fact]
+    public async Task PaymentDialogViewModel_EnforcesBelowCostAndDiscountLockWithSupervisorOverride()
+    {
+        var api = new FakeKasirApiClient();
+        var session = new SessionState
+        {
+            CurrentUser = new UserSession { UsrId = "kasir1", UsrLevel = "Kasir" },
+            StoreSettings = new StoreRuntimeSettings
+            {
+                BlockBelowCost = true,
+                IjinUserUpdateDiskon = false,
+                PpnPersen = 11m,
+                Pembulatan = 100m,
+                ModePembulatan = "KEATAS"
+            }
+        };
+        var cart = new List<CartItemModel>
+        {
+            new() { No = 1, KodeBarang = "B01", NamaBarang = "Minyak", Qty = 1m, JmlKonversi = 1m, HargaBeli = 19000m, HargaSatuan = 20000m, Subtotal = 20000m }
+        };
+
+        using var vm = new PaymentDialogViewModel(
+            api, session, "TOKO MAJU", "Kasir 1", new CustomerStatusModel(),
+            cart, 20000m, 22200m, null, null, []);
+
+        Assert.False(vm.CanEditInvoiceDiscount);
+        Assert.True(vm.ShowDiscountUnlockButton);
+        Assert.Contains("PPN 11%", vm.PpnSummaryText);
+
+        // Unlock diskon faktur via Supervisor
+        vm.DiscountSupUsrId = "admin";
+        vm.DiscountSupPassword = "ok";
+        await vm.UnlockInvoiceDiscountAsync();
+        Assert.True(vm.CanEditInvoiceDiscount);
+
+        // Diskon 10% membuat neto 18.000 < harga beli 19.000 -> terdeteksi below-cost
+        vm.DiskonPersenDouble = 10;
+        Assert.True(vm.HasBelowCostViolation);
+
+        // Karena sudah punya SupervisorOverrideToken dari UnlockInvoiceDiscountAsync, Verify & ProcessSale berjalan
+        vm.TunaiDouble = 50000;
+        bool saved = await vm.ProcessSaleAsync();
+        Assert.True(saved);
+    }
+
+    [Fact]
+    public async Task PaymentDialogViewModel_ValidatesVoucherAgainstDptVoucherItems_AndRendersHeaders()
+    {
+        var api = new FakeKasirApiClient();
+        var session = new SessionState
+        {
+            StoreSettings = new StoreRuntimeSettings
+            {
+                MinBeliVoucher = 50000m,
+                HeaderStruk1 = "JL MERDEKA NO 1",
+                HeaderStruk2 = "JAKARTA",
+                HeaderStruk3 = "CABANG PUSAT",
+                FooterStruk1 = "TERIMA KASIH"
+            }
+        };
+        var cart = new List<CartItemModel>
+        {
+            new() { No = 1, KodeBarang = "ROKOK1", NamaBarang = "Rokok", Qty = 1m, HargaSatuan = 100000m, Subtotal = 100000m, DptVoucher = 0 },
+            new() { No = 2, KodeBarang = "AIR1", NamaBarang = "Air Mineral", Qty = 1m, HargaSatuan = 10000m, Subtotal = 10000m, DptVoucher = 1 }
+        };
+
+        using var vm = new PaymentDialogViewModel(
+            api, session, "TOKO MAJU", "Kasir", new CustomerStatusModel(),
+            cart, 110000m, 110000m, null, null, []);
+
+        // Preview receipt must include all 3 header lines
+        var preview = vm.BuildPreviewReceiptText();
+        Assert.Contains("CABANG PUSAT", preview);
+        Assert.Contains("JL MERDEKA NO 1", preview);
+
+        // Eligible DptVoucher subtotal is only 10.000 < MinBeliVoucher 50.000 -> rejected even though cart total is 110.000
+        vm.VoucherInput = "VCR50K";
+        await vm.AddVoucherAsync();
+        Assert.Empty(vm.AppliedVouchers);
+        Assert.Contains("menerima voucher", vm.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+
+        // Raise AIR1 subtotal to 60.000 -> voucher succeeds
+        cart[1].Qty = 6m;
+        cart[1].Subtotal = 60000m;
+        await vm.AddVoucherAsync();
+        Assert.Single(vm.AppliedVouchers);
+    }
+
+    [Fact]
+    public async Task QuickMemberDialogViewModel_AutoFillsNextCode_AndExtendsByServerMonths()
+    {
+        var api = new FakeKasirApiClient();
+        using var vm = new QuickMemberDialogViewModel(api, existing: null, masaAktifMemberBulan: 24m);
+        await vm.InitializeAsync();
+
+        Assert.Equal("C0001", vm.KodePelanggan);
+        Assert.Equal("+24 Bulan", vm.ExtendButtonText);
+        Assert.True(vm.ExpiredDate >= DateTimeOffset.Now.AddMonths(23));
+    }
+
+    [Fact]
+    public async Task KasirApiClient_GetStoreSettingsAsync_MapsExtendedFrontDeskSyncKeys()
+    {
+        var json = """
+            {
+              "success": true,
+              "data": {
+                "NAMA_PERUSAHAAN": "TOKO SENTOSA",
+                "headerStruk3": "LANTAI 2",
+                "autoCetakStruk": "1",
+                "cetakLogoStruk": "1",
+                "aktifMultiSatuan": "0",
+                "tampilHrgGrosir": "1",
+                "tampilBhpTransaksi": "1",
+                "pelangganDefault": "C0005",
+                "masaAktifMemberBulan": "18",
+                "HADIAH_MEMBER": 1,
+                "maxCari": "150",
+                "ID_PENCARIAN": "KODE",
+                "AKTIFKAS": 1,
+                "aktifAndroidOnline": "1"
+              }
+            }
+            """;
+        using var http = new HttpClient(new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            })));
+        using var client = new KasirApiClient("http://localhost:5050", http);
+
+        var res = await client.GetStoreSettingsAsync();
+        Assert.True(res.Success);
+        var s = res.Data!;
+        Assert.Equal("LANTAI 2", s.HeaderStruk3);
+        Assert.True(s.AutoCetakStruk);
+        Assert.True(s.CetakLogoStruk);
+        Assert.False(s.AktifMultiSatuan);
+        Assert.True(s.TampilHrgGrosir);
+        Assert.True(s.TampilBhpTransaksi);
+        Assert.Equal("C0005", s.PelangganDefault);
+        Assert.Equal(18m, s.MasaAktifMemberBulan);
+        Assert.True(s.HadiahMember);
+        Assert.Equal(150, s.MaxCari);
+        Assert.Equal("KODE", s.IdPencarian);
+        Assert.True(s.AktifKas);
+        Assert.True(s.AktifAndroidOnline);
+    }
+
+    [Fact]
+    public async Task PriceTagWorkspaceViewModel_MultiItemQueue_ParseAndPayloadWork()
+    {
+        var api = new FakeKasirApiClient
+        {
+            QuoteHandler = (code, qty) => code switch
+            {
+                "BRG01" or "899001" => new ApiResult<ItemQuoteDto>(true, new ItemQuoteDto(
+                    "BRG01", "Astor Coklat", "PCS", "PCS", 1m, qty, 15000m, 20000m, 0m, 0m, 20000m * qty, 50m, "Normal", null, null)),
+                "BRG02" or "899002" => new ApiResult<ItemQuoteDto>(true, new ItemQuoteDto(
+                    "BRG02", "Beng-Beng Box", "PCS", "PCS", 1m, qty, 32000m, 40000m, 0m, 0m, 40000m * qty, 20m, "Normal", null, null)),
+                _ => new ApiResult<ItemQuoteDto>(false, null, "Tidak ada")
+            }
+        };
+
+        using var vm = new PriceTagWorkspaceViewModel(api, new StoreRuntimeSettings());
+        vm.ScanInput = "5*899001";
+        await vm.ScanAndAddAsync();
+
+        Assert.Single(vm.QueueItems);
+        Assert.Equal(5, vm.QueueItems[0].Copies);
+        Assert.Equal(string.Empty, vm.ScanInput);
+
+        // Scan item sama (BRG01) -> gabung & tambah copies
+        vm.ScanInput = "2*BRG01";
+        await vm.ScanAndAddAsync();
+        Assert.Single(vm.QueueItems);
+        Assert.Equal(7, vm.QueueItems[0].Copies);
+
+        // Scan item kedua
+        vm.ScanInput = "899002";
+        await vm.ScanAndAddAsync();
+        Assert.Equal(2, vm.QueueItems.Count);
+        Assert.Equal(8, vm.TotalCopies);
+
+        // Single label zoom preview -> preset custom & 1 copy
+        var singleJson = System.Text.Json.JsonSerializer.Serialize(vm.BuildPdfPayload(singleLabelZoomPreview: true));
+        Assert.Contains("\"Preset\":\"custom\"", singleJson);
+        Assert.Contains("\"KodeBarang\":\"BRG02\"", singleJson);
+
+        // Full sheet preview -> kirim seluruh antrean + copies
+        vm.IsFullSheetPreview = true;
+        var sheetJson = System.Text.Json.JsonSerializer.Serialize(vm.BuildPdfPayload(singleLabelZoomPreview: false));
+        Assert.Contains("\"Preset\":\"a4_3x8\"", sheetJson);
+        Assert.Contains("\"KodeBarang\":\"BRG01\",\"Copies\":7", sheetJson);
+        Assert.Contains("\"KodeBarang\":\"BRG02\",\"Copies\":1", sheetJson);
+
+        // Apply uniform copies seragam -> ubah seluruh item
+        vm.UniformCopiesDouble = 4;
+        vm.ApplyUniformCopiesToAll();
+        Assert.Equal(8, vm.TotalCopies);
+        Assert.All(vm.QueueItems, x => Assert.Equal(4, x.Copies));
+
+        // ClearQueue mengosongkan daftar
+        vm.ClearQueue();
+        Assert.True(vm.IsQueueEmpty);
+    }
+
+    [Fact]
+    public async Task InternalUsageWorkspaceViewModel_MultiUnitStockGuardAndSubmit_Work()
+    {
+        var api = new FakeKasirApiClient
+        {
+            QuoteHandler = (code, qty) => code switch
+            {
+                "BHP01" => new ApiResult<ItemQuoteDto>(true, new ItemQuoteDto(
+                    "BHP01", "Plastik Kresek", "PCS", "PCS", 1m, qty, 500m, 1000m, 0m, 0m, 1000m * qty, 30m, "Normal", null, null)),
+                _ => new ApiResult<ItemQuoteDto>(false, null, "Tidak ada")
+            },
+            UnitsHandler = _ =>
+            [
+                new UnitOption("PCS", 1m, 1000m),
+                new UnitOption("PAK", 10m, 9500m)
+            ]
+        };
+
+        var settings = new StoreRuntimeSettings
+        {
+            GudangPenjualan = "GD01",
+            AktifMultiSatuan = true,
+            IjinStokMin = false
+        };
+
+        using var vm = new InternalUsageWorkspaceViewModel(api, settings, "Toko Uji");
+        vm.ScanInput = "3*BHP01";
+        await vm.ScanAndAddAsync();
+
+        Assert.Single(vm.QueueItems);
+        var row = vm.QueueItems[0];
+        Assert.Equal(3m, row.Qty);
+        Assert.Equal(1500m, vm.TotalPokok);
+        Assert.Contains("Plastik Kresek", vm.PreviewReceiptText);
+
+        // Ubah satuan ke PAK (konversi 10, total base qty = 3 * 10 = 30 <= stok 30) -> diizinkan
+        Assert.True(vm.ChangeUnit(row, "PAK"));
+        Assert.Equal(15000m, vm.TotalPokok);
+
+        // Naikkan qty jadi 4 PAK (= 40 PCS > stok 30 PCS) saat IjinStokMin=false -> ditolak
+        Assert.False(vm.ChangeQty(row, 4m));
+        Assert.Equal(3m, row.Qty);
+        Assert.True(vm.IsSpotlightError);
+
+        // Submit -> mengirim qty dalam satuan dasar (30) & otomatis membersihkan daftar
+        vm.Keterangan = "Keperluan meja kasir";
+        bool saved = await vm.SubmitAsync();
+        Assert.True(saved);
+        Assert.Equal("PK-001", vm.LastCreatedNotrans);
+        Assert.True(vm.IsQueueEmpty);
+
+        var payloadJson = System.Text.Json.JsonSerializer.Serialize(api.LastInternalUsagePayload);
+        Assert.Contains("\"kodeGudang\":\"GD01\"", payloadJson);
+        Assert.Contains("\"qty\":30", payloadJson);
+    }
+
     // ─── Test Doubles ────────────────────────────────────────────────────────
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) : HttpMessageHandler
     {
@@ -382,6 +687,9 @@ public sealed class DialogAndInfrastructureTests
     {
         public int CreateSaleDelayMs { get; set; }
         public int CreateSaleCallCount;
+        public Func<string, decimal, ApiResult<ItemQuoteDto>>? QuoteHandler { get; set; }
+        public Func<string, List<UnitOption>>? UnitsHandler { get; set; }
+        public object? LastInternalUsagePayload { get; private set; }
 
         public void Dispose() { }
         public void SetBaseUrl(string baseUrl) { }
@@ -389,11 +697,15 @@ public sealed class DialogAndInfrastructureTests
         public Task<ApiResult<bool>> CheckHealthAsync(CancellationToken ct = default) => Task.FromResult(new ApiResult<bool>(true, true));
         public Task<ApiResult<UserSession>> LoginAsync(string usrId, string password, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<ApiResult<string>> VerifySupervisorAsync(string usrId, string password, CancellationToken ct = default) => Task.FromResult(new ApiResult<string>(true, "Supervisor"));
+        public Task<ApiResult<SupervisorAuthResult>> VerifySupervisorDetailAsync(string usrId, string password, CancellationToken ct = default) =>
+            Task.FromResult(new ApiResult<SupervisorAuthResult>(true, new SupervisorAuthResult("Supervisor", usrId, "test-sup-override-token")));
         public Task<ApiResult<StoreRuntimeSettings>> GetStoreSettingsAsync(CancellationToken ct = default) => Task.FromResult(new ApiResult<StoreRuntimeSettings>(true, new StoreRuntimeSettings()));
-        public Task<ApiResult<ItemQuoteDto>> QuoteItemAsync(string code, decimal qty = 1, string? customer = null, string? unit = null, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<ApiResult<ItemQuoteDto>> QuoteItemAsync(string code, decimal qty = 1, string? customer = null, string? unit = null, CancellationToken ct = default) =>
+            QuoteHandler is not null ? Task.FromResult(QuoteHandler(code, qty)) : throw new NotImplementedException();
         public Task<ApiResult<List<ItemQuoteDto>>> SearchItemsAsync(string query, int limit = 30, CancellationToken ct = default) => Task.FromResult(new ApiResult<List<ItemQuoteDto>>(true, []));
         public Task<ApiResult<List<ItemQuoteDto>>> GetTopItemsAsync(int limit = 40, int days = 30, CancellationToken ct = default) => Task.FromResult(new ApiResult<List<ItemQuoteDto>>(true, []));
-        public Task<ApiResult<List<UnitOption>>> GetItemUnitsAsync(string kodeBarang, CancellationToken ct = default) => Task.FromResult(new ApiResult<List<UnitOption>>(true, []));
+        public Task<ApiResult<List<UnitOption>>> GetItemUnitsAsync(string kodeBarang, CancellationToken ct = default) =>
+            Task.FromResult(new ApiResult<List<UnitOption>>(true, UnitsHandler?.Invoke(kodeBarang) ?? []));
         public Task<ApiResult<CartPromoDto?>> EvaluateCartPromoAsync(decimal total, CancellationToken ct = default) => Task.FromResult(new ApiResult<CartPromoDto?>(true, null));
         public Task<ApiResult<CustomerStatusModel>> GetCustomerStatusAsync(string kodePelanggan, CancellationToken ct = default) => Task.FromResult(new ApiResult<CustomerStatusModel>(true, new CustomerStatusModel()));
         public Task<ApiResult<List<CustomerStatusModel>>> SearchCustomersAsync(string query, CancellationToken ct = default) => Task.FromResult(new ApiResult<List<CustomerStatusModel>>(true, []));
@@ -445,7 +757,11 @@ public sealed class DialogAndInfrastructureTests
         public Task<ApiResult<bool>> PayReceivableAsync(string notrans, object payload, CancellationToken ct = default) => Task.FromResult(new ApiResult<bool>(true, true));
         public Task<ApiResult<bool>> BatchPayReceivablesAsync(object payload, CancellationToken ct = default) => Task.FromResult(new ApiResult<bool>(true, true));
         public Task<ApiResult<List<BundleDto>>> GetBundlesAsync(string? query = null, CancellationToken ct = default) => Task.FromResult(new ApiResult<List<BundleDto>>(true, []));
-        public Task<ApiResult<string>> CreateInternalUsageAsync(object payload, CancellationToken ct = default) => Task.FromResult(new ApiResult<string>(true, "PK-001"));
+        public Task<ApiResult<string>> CreateInternalUsageAsync(object payload, CancellationToken ct = default)
+        {
+            LastInternalUsagePayload = payload;
+            return Task.FromResult(new ApiResult<string>(true, "PK-001"));
+        }
         public Task<ApiResult<List<ServiceOrderRow>>> GetServiceOrdersAsync(CancellationToken ct = default) => Task.FromResult(new ApiResult<List<ServiceOrderRow>>(true, []));
         public Task<ApiResult<List<ServiceCatalogRow>>> GetServiceCatalogAsync(CancellationToken ct = default) => Task.FromResult(new ApiResult<List<ServiceCatalogRow>>(true, []));
         public Task<ApiResult<string>> CreateServiceOrderAsync(object payload, CancellationToken ct = default) => Task.FromResult(new ApiResult<string>(true, "SV-001"));

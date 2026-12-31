@@ -47,7 +47,12 @@
                     Style="{StaticResource SubtleCardStyle}"
                     Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
-                        <FontIcon HorizontalAlignment="Center" FontSize="28" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE823;" />
+                        <Image
+                            Width="48"
+                            Height="48"
+                            HorizontalAlignment="Center"
+                            Source="ms-appx:///Assets/Visuals/Fluent3D/hourglass_3d.png"
+                            Stretch="Uniform" />
                         <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" Text="Tidak Ada Transaksi Pending" />
                         <TextBlock HorizontalAlignment="Center" FontSize="12" Foreground="{ThemeResource ChartAxisTextBrush}" TextAlignment="Center" TextWrapping="Wrap" Text="Tekan Ctrl+P di kasir untuk menyimpan keranjang sementara." />
                     </StackPanel>

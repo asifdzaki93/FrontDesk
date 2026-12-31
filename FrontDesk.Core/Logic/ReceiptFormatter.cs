@@ -39,6 +39,7 @@ public static class ReceiptFormatter
         if (!string.IsNullOrWhiteSpace(r.StorePhone)) Center($"Tlp. {r.StorePhone}");
         Center(r.Header1);
         Center(r.Header2);
+        Center(r.Header3);
         sb.AppendLine(sep);
         sb.AppendLine($"No.Faktur : {r.Notrans}");
         sb.AppendLine($"Tanggal   : {r.Tanggal}");
@@ -63,6 +64,7 @@ public static class ReceiptFormatter
         Pair("Total", Money(r.Subtotal));
         if (r.Diskon > 0m) Pair("Diskon", $"-{Money(r.Diskon)}");
         if (r.Potongan > 0m) Pair("Potongan", $"-{Money(r.Potongan)}");
+        if (r.PpnNominal > 0m) Pair(r.PpnPersen > 0m ? $"PPN ({r.PpnPersen:0.##}%)" : "PPN", Money(r.PpnNominal));
         if (r.BiayaLain > 0m) Pair("Biaya Lain", Money(r.BiayaLain));
         if (r.AdminKartuNilai > 0m) Pair("Biaya Admin", Money(r.AdminKartuNilai));
         Pair("Grand Total", Money(r.GrandTotal));
@@ -169,8 +171,9 @@ public static class ReceiptFormatter
         Pair("Modal Awal", Money(summary.SaldoAwal));
         Pair("Trans Brg", Money(summary.TotalTrans));
         Pair("Retur Jual", Money(summary.TotalRetur));
-        Pair("Seharusnya", Money(calc.ExpectedDrawer));
-        Pair("Total Uang", Money(calc.TotalUangSetoran));
+        Pair("Pengeluaran", Money(calc.TotalPengeluaran));
+        Pair("Target Laci", Money(calc.ExpectedDrawer));
+        Pair("Uang Fisik", Money(calc.TotalUangSetoran));
         Pair("Selisih", Money(calc.Selisih));
         sb.AppendLine(sep);
         Pair("Penjualan Kredit", Money(summary.TotalKredit));

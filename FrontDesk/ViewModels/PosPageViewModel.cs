@@ -19,10 +19,13 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
     private readonly IDialogService _dialogs;
     private readonly INavigationService _navigation;
     private readonly ISessionRecoveryService _recovery;
+    private readonly Simpos.Printing.ISimposPrintService? _printService;
 
     private CancellationTokenSource? _statusDismissCts;
     private CancellationTokenSource? _qtyQuoteCts;
     private CancellationTokenSource? _suggestCts;
+    private byte[]? _cachedLogoBytes;
+    private bool _logoFetchAttempted;
     private bool _disposed;
 
     public ObservableCollection<CartItemModel> CartItems { get; } = [];
@@ -99,6 +102,10 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
     // Summary totals
     [ObservableProperty] private decimal _subtotalItems;
     [ObservableProperty] private decimal _totalItemDiscount;
+    [ObservableProperty] private decimal _ppnNominal;
+    [ObservableProperty] private bool _hasPpn;
+    [ObservableProperty] private string _ppnLabelText = "PPN";
+    [ObservableProperty] private string _ppnText = "Rp 0";
     [ObservableProperty] private decimal _grandTotal;
     [ObservableProperty] private string _grandTotalText = "Rp 0";
     [ObservableProperty] private string _subtotalText = "Rp 0";
@@ -110,9 +117,15 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _lastTransactionText = "Belum ada transaksi pada sesi ini";
     [ObservableProperty] private string? _lastChangeText;
     [ObservableProperty] private string _selectedItemInfoText = "Pilih baris keranjang untuk melihat stok & harga.";
+    public string? ActiveSupervisorOverrideToken { get; set; }
 
     public bool HasPendingItems => PendingCount > 0;
     public string PendingButtonText => PendingCount > 0 ? $"Pending ({PendingCount})" : "Pending";
+    public bool IsMultiSatuanEnabled => _session.StoreSettings.AktifMultiSatuan;
+    public bool ShowBirthdayGiftBanner => _session.StoreSettings.HadiahMember && CurrentCustomer.IsBirthdayToday;
+
+    partial void OnCurrentCustomerChanged(CustomerStatusModel value) =>
+        OnPropertyChanged(nameof(ShowBirthdayGiftBanner));
 
     public event Action? CartUpdated;
     public event Action? ScanSucceeded;
@@ -131,7 +144,8 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
         IHardwareBridgeService hardware,
         IDialogService dialogs,
         INavigationService navigation,
-        ISessionRecoveryService recovery)
+        ISessionRecoveryService recovery,
+        Simpos.Printing.ISimposPrintService? printService = null)
     {
         _api = api;
         _session = session;
@@ -139,6 +153,7 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
         _dialogs = dialogs;
         _navigation = navigation;
         _recovery = recovery;
+        _printService = printService;
         _isTouchMode = session.Terminal.TouchMode;
 
         DisplayScaleHelper.ScaleChanged += OnGlobalScaleChanged;
@@ -298,10 +313,14 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
     public void RefreshRbacPermissions()
     {
         var s = _session.CurrentUser;
+        bool hadiahEnabled = _session.StoreSettings.HadiahMember;
+        OnPropertyChanged(nameof(IsMultiSatuanEnabled));
+        OnPropertyChanged(nameof(ShowBirthdayGiftBanner));
         if (s is null || s.IsAdminOrSupervisor)
         {
             CanReturn = CanCatalog = CanPriceTag = CanService = CanMemberPoints =
-                CanRedeemPoints = CanGiveGift = CanPettyCash = CanReceivables = CanNewMember = true;
+                CanRedeemPoints = CanPettyCash = CanReceivables = CanNewMember = true;
+            CanGiveGift = hadiahEnabled;
             return;
         }
 
@@ -311,7 +330,7 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
         CanService = s.HasMenu("MN0020");
         CanMemberPoints = s.HasMenu("MN0015");
         CanRedeemPoints = s.HasMenu("MN0016");
-        CanGiveGift = s.HasMenu("MN0017");
+        CanGiveGift = hadiahEnabled && s.HasMenu("MN0017");
         CanPettyCash = s.HasMenu("MN0021") || s.HasMenu("MN0022") || s.HasMenu("MN0023") || s.HasMenu("MN0024");
         CanReceivables = s.HasMenu("MN0013");
         CanNewMember = s.HasMenu("MN0068");
@@ -324,6 +343,10 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
         var banksRes = await _api.GetBanksAsync(ct);
         if (banksRes.Success && banksRes.Data is not null)
             Banks = banksRes.Data;
+
+        var defCust = _session.StoreSettings.PelangganDefault?.Trim();
+        if (!string.IsNullOrWhiteSpace(defCust) && !defCust.Equals("Tunai", StringComparison.OrdinalIgnoreCase))
+            await SetCustomerAsync(defCust);
 
         await RefreshPendingCountAsync(ct);
     }
@@ -353,7 +376,8 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
         try
         {
             await Task.Delay(260, cts.Token);
-            var res = await _api.SearchItemsAsync(trimmed, 8, cts.Token);
+            string? searchBy = _session.StoreSettings.IdPencarian is "NAMA" or "KODE" or "BARCODE" ? _session.StoreSettings.IdPencarian : null;
+            var res = await _api.SearchItemsAsync(trimmed, 8, searchBy, cts.Token);
             if (cts.Token.IsCancellationRequested) return;
 
             BarcodeSuggestions.Clear();
@@ -429,17 +453,21 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
 
             var q = quoteRes.Data;
 
-            decimal unitCost = q.HargaBeli * Math.Max(1m, q.JmlKonversi);
-            if (_session.Terminal.HargaLbhRendah && q.HargaSatuan < unitCost)
+            decimal qtyDasar = q.Qty * Math.Max(1m, q.JmlKonversi);
+            decimal unitNetBase = qtyDasar > 0m ? q.Subtotal / qtyDasar : 0m;
+            if (_session.StoreSettings.BlockBelowCost && q.HargaBeli > 0m && (unitNetBase + 0.01m) < q.HargaBeli)
             {
-                string msg = $"Harga jual '{q.NamaBarang}' (Rp {q.HargaSatuan:N0}) di bawah modal (Rp {unitCost:N0}).";
-                ErrorBanner = msg;
-                ShowErrorSpotlight(msg);
-                ScanFailed?.Invoke();
-                return;
+                string msg = $"Harga neto '{q.NamaBarang}' (Rp {unitNetBase:N0}) di bawah modal (Rp {q.HargaBeli:N0}).";
+                if (!await AuthorizeBelowCostScanAsync(q.NamaBarang, msg))
+                {
+                    ErrorBanner = msg;
+                    ShowErrorSpotlight(msg);
+                    ScanFailed?.Invoke();
+                    return;
+                }
             }
 
-            var existing = _session.Terminal.TambahJmlBrgSama
+            var existing = _session.StoreSettings.UpdateJmlBarangSama
                 ? CartItems.FirstOrDefault(x =>
                     x.KodeBarang.Equals(q.KodeBarang, StringComparison.OrdinalIgnoreCase) &&
                     x.SatuanJual.Equals(q.Satuan, StringComparison.OrdinalIgnoreCase))
@@ -479,8 +507,10 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
                 var row = new CartItemModel { No = CartItems.Count + 1 };
                 ApplyQuoteToRow(row, q, qty);
 
-                var unitsRes = await _api.GetItemUnitsAsync(q.KodeBarang);
-                if (unitsRes.Success && unitsRes.Data is not null && unitsRes.Data.Count > 0)
+                var unitsRes = _session.StoreSettings.AktifMultiSatuan
+                    ? await _api.GetItemUnitsAsync(q.KodeBarang)
+                    : null;
+                if (unitsRes is not null && unitsRes.Success && unitsRes.Data is not null && unitsRes.Data.Count > 0)
                 {
                     foreach (var u in unitsRes.Data)
                         row.AvailableUnits.Add(u);
@@ -499,6 +529,7 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
             HasRecentChangeCallout = false;
             LastChangeText = null;
             ShowItemSpotlight(affectedRow, "ITEM TERAKHIR DISCAN");
+            SendVfdUpdate(affectedRow.NamaBarang, $"{affectedRow.Qty:0.##} x {affectedRow.HargaSatuan:N0}");
             ScanSucceeded?.Invoke();
             await RecalculateTotalsAsync();
         }
@@ -508,7 +539,7 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
         }
     }
 
-    private static void ApplyQuoteToRow(CartItemModel row, ItemQuoteDto q, decimal qty)
+    private void ApplyQuoteToRow(CartItemModel row, ItemQuoteDto q, decimal qty)
     {
         row.KodeBarang = q.KodeBarang;
         row.NamaBarang = q.NamaBarang;
@@ -524,9 +555,11 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
             row.DiskonNominal = q.DiskonNominal;
         }
         row.StokAkhir = q.StokAkhir;
+        row.DptVoucher = q.DptVoucher;
         row.SumberHarga = row.HargaOverride.HasValue ? "Override" : q.SumberHarga;
         row.KodeBarangBonus = q.KodeBarangBonus;
         row.NamaBarangBonus = q.NamaBarangBonus;
+        row.WholesaleInfo = _session.StoreSettings.TampilHrgGrosir ? q.WholesaleSummary : string.Empty;
         row.RecalcSubtotal();
     }
 
@@ -599,8 +632,24 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
                     await RecalculateTotalsAsync();
                     return;
                 }
+                decimal qtyDasar = res.Data.Qty * Math.Max(1m, res.Data.JmlKonversi);
+                decimal unitNetBase = qtyDasar > 0m ? res.Data.Subtotal / qtyDasar : 0m;
+                if (_session.StoreSettings.BlockBelowCost && res.Data.HargaBeli > 0m && (unitNetBase + 0.01m) < res.Data.HargaBeli)
+                {
+                    string warn = $"Harga neto '{res.Data.NamaBarang}' (Rp {unitNetBase:N0}) di bawah modal (Rp {res.Data.HargaBeli:N0}).";
+                    if (!await AuthorizeBelowCostScanAsync(res.Data.NamaBarang, warn))
+                    {
+                        row.Qty = previousQty;
+                        row.RecalcSubtotal();
+                        ErrorBanner = warn;
+                        ShowErrorSpotlight(warn);
+                        await RecalculateTotalsAsync();
+                        return;
+                    }
+                }
                 ApplyQuoteToRow(row, res.Data, row.Qty);
                 ShowItemSpotlight(row, "QTY BARIS DIPERBARUI");
+                SendVfdUpdate(row.NamaBarang, $"{row.Qty:0.##} x {row.HargaSatuan:N0}");
                 await RecalculateTotalsAsync();
             }
         }
@@ -609,24 +658,89 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
 
     public async Task ChangeItemUnitAsync(CartItemModel row, string newSatuan)
     {
+        if (!_session.StoreSettings.AktifMultiSatuan) return;
         if (string.Equals(row.SatuanJual, newSatuan, StringComparison.OrdinalIgnoreCase)) return;
         ErrorBanner = null;
         string? custCode = CurrentCustomer.IsMember ? CurrentCustomer.KodePelanggan : null;
         var res = await _api.QuoteItemAsync(row.KodeBarang, row.Qty, custCode, newSatuan);
         if (res.Success && res.Data is not null)
         {
+            decimal qtyDasar = res.Data.Qty * Math.Max(1m, res.Data.JmlKonversi);
+            decimal unitNetBase = qtyDasar > 0m ? res.Data.Subtotal / qtyDasar : 0m;
+            if (_session.StoreSettings.BlockBelowCost && res.Data.HargaBeli > 0m && (unitNetBase + 0.01m) < res.Data.HargaBeli)
+            {
+                string warn = $"Harga satuan '{newSatuan}' (Rp {unitNetBase:N0}) di bawah modal (Rp {res.Data.HargaBeli:N0}).";
+                if (!await AuthorizeBelowCostScanAsync(res.Data.NamaBarang, warn))
+                {
+                    ErrorBanner = warn;
+                    ShowErrorSpotlight(warn);
+                    return;
+                }
+            }
             row.HargaOverride = null;
             row.HasManualDiscount = false;
             ApplyQuoteToRow(row, res.Data, row.Qty);
             LastChangeText = null;
             ShowItemSpotlight(row, "SATUAN BARIS DIPERBARUI");
+            SendVfdUpdate(row.NamaBarang, $"{row.Qty:0.##} {row.SatuanJual} {row.Subtotal:N0}");
             await RecalculateTotalsAsync();
         }
     }
 
-    public async Task RemoveCartItemAsync(CartItemModel row)
+    private async Task<bool> AuthorizeBelowCostScanAsync(string itemName, string warningMsg)
+    {
+        if (_dialogs.IsDialogOpen)
+            return false;
+
+        if (_session.CurrentUser?.IsAdminOrSupervisor == true)
+        {
+            return await _dialogs.ShowConfirmAsync(
+                "Peringatan Harga < Modal",
+                $"{warningMsg}\n\nTetap masukkan barang ini ke keranjang (tercatat di Audit Log)?",
+                "Ya, Lanjutkan",
+                "Batal",
+                Microsoft.UI.Xaml.Controls.ContentDialogButton.Close);
+        }
+
+        if (!string.IsNullOrWhiteSpace(ActiveSupervisorOverrideToken))
+            return true;
+
+        bool askPin = await _dialogs.ShowConfirmAsync(
+            "Harga Jual di Bawah Modal",
+            $"{warningMsg}\n\nKasir tidak dapat menjual di bawah modal tanpa izin Supervisor.",
+            "Masukkan PIN Supervisor",
+            "Batal",
+            Microsoft.UI.Xaml.Controls.ContentDialogButton.Close);
+        if (!askPin) return false;
+
+        var authDlg = new Views.Dialogs.SupervisorAuthDialog(_api, $"Jual < Modal ({itemName})");
+        await _dialogs.ShowDialogAsync(authDlg);
+        if (!authDlg.IsAuthorized) return false;
+
+        ActiveSupervisorOverrideToken = authDlg.OverrideToken;
+        return true;
+    }
+
+    public async Task<bool> RemoveCartItemAsync(CartItemModel row)
     {
         ErrorBanner = null;
+        if (_session.StoreSettings.ProteksiDeleteKasir && _session.CurrentUser?.IsAdminOrSupervisor != true)
+        {
+            if (_dialogs.IsDialogOpen) return false;
+            var authDlg = new Views.Dialogs.SupervisorAuthDialog(_api, $"Hapus Item ({row.NamaBarang})");
+            await _dialogs.ShowDialogAsync(authDlg);
+            if (!authDlg.IsAuthorized)
+            {
+                ErrorBanner = $"Penghapusan '{row.NamaBarang}' dibatalkan (wajib otorisasi Supervisor).";
+                return false;
+            }
+            await _api.RecordPosAuditEventAsync(
+                row.KodeBarang,
+                $"Hapus item keranjang {row.NamaBarang} ({row.Qty:0.##} {row.SatuanJual})",
+                "DELETE",
+                authDlg.OverrideToken);
+        }
+
         row.IsActiveRow = false;
         CartItems.Remove(row);
         for (int i = 0; i < CartItems.Count; i++)
@@ -639,6 +753,7 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
             ClearSpotlight();
 
         await RecalculateTotalsAsync();
+        return true;
     }
 
     public void RemoveCartItem(CartItemModel row)
@@ -680,7 +795,20 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
         {
             var res = await _api.QuoteItemAsync(row.KodeBarang, row.Qty, custCode, row.SatuanJual);
             if (res.Success && res.Data is not null)
+            {
+                decimal qtyDasar = res.Data.Qty * Math.Max(1m, res.Data.JmlKonversi);
+                decimal unitNetBase = qtyDasar > 0m ? res.Data.Subtotal / qtyDasar : 0m;
+                if (_session.StoreSettings.BlockBelowCost && res.Data.HargaBeli > 0m && (unitNetBase + 0.01m) < res.Data.HargaBeli)
+                {
+                    string warn = $"Harga level member untuk '{res.Data.NamaBarang}' (Rp {unitNetBase:N0}) di bawah modal (Rp {res.Data.HargaBeli:N0}).";
+                    if (!await AuthorizeBelowCostScanAsync(res.Data.NamaBarang, warn))
+                    {
+                        ErrorBanner = warn;
+                        continue;
+                    }
+                }
                 ApplyQuoteToRow(row, res.Data, row.Qty);
+            }
         }
         if (SelectedCartItem is not null && !IsSpotlightError)
             ShowItemSpotlight(SelectedCartItem, "HARGA KERANJANG DISESUAIKAN");
@@ -714,7 +842,21 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
         IsCartEmpty = CartItems.Count == 0;
         SubtotalItems = CartItems.Sum(x => x.Subtotal);
         TotalItemDiscount = CartItems.Sum(x => x.DiskonNominal);
-        GrandTotal = PosCalculator.ComputeGrandTotal(SubtotalItems, 0m, 0m, 0m, 0m, 0m, _session.StoreSettings.Pembulatan);
+        var bd = PosCalculator.ComputeTotalsBreakdown(
+            SubtotalItems,
+            0m,
+            0m,
+            _session.StoreSettings.PpnPersen,
+            0m,
+            0m,
+            0m,
+            _session.StoreSettings.Pembulatan,
+            _session.StoreSettings.ModePembulatan);
+        PpnNominal = bd.PpnNominal;
+        HasPpn = _session.StoreSettings.PpnPersen > 0m;
+        PpnLabelText = $"PPN ({_session.StoreSettings.PpnPersen:0.##}%)";
+        PpnText = $"Rp {bd.PpnNominal.ToString("N0", Id)}";
+        GrandTotal = bd.GrandTotal;
 
         SubtotalText = $"Rp {SubtotalItems.ToString("N0", Id)}";
         DiscountText = TotalItemDiscount > 0m ? $"-Rp {TotalItemDiscount.ToString("N0", Id)}" : "Rp 0";
@@ -846,13 +988,18 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
                 }
 
                 row.RecalcSubtotal();
-                var unitRes = await _api.GetItemUnitsAsync(d.KodeBarang);
-                if (unitRes.Success && unitRes.Data is not null)
+                if (_session.StoreSettings.AktifMultiSatuan)
                 {
-                    row.AvailableUnits.Clear();
-                    foreach (var u in unitRes.Data)
-                        row.AvailableUnits.Add(u);
+                    var unitRes = await _api.GetItemUnitsAsync(d.KodeBarang);
+                    if (unitRes.Success && unitRes.Data is not null)
+                    {
+                        row.AvailableUnits.Clear();
+                        foreach (var u in unitRes.Data)
+                            row.AvailableUnits.Add(u);
+                    }
                 }
+                if (row.AvailableUnits.Count == 0)
+                    row.AvailableUnits.Add(new UnitOption(row.SatuanJual, row.JmlKonversi, row.HargaSatuan));
 
                 CartItems.Add(row);
             }
@@ -885,6 +1032,7 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
         ActivePendingNotrans = null;
         ActiveCartPromo = null;
         CartPromoText = null;
+        ActiveSupervisorOverrideToken = null;
         CurrentCustomer = new CustomerStatusModel();
         CustomerBadgeText = "Pelanggan Umum (Tunai)";
         ErrorBanner = null;
@@ -893,9 +1041,17 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
         if (!preserveRecentChangeCallout)
             HasRecentChangeCallout = false;
 
+        var defCust = _session.StoreSettings.PelangganDefault?.Trim();
+        if (!string.IsNullOrWhiteSpace(defCust) && !defCust.Equals("Tunai", StringComparison.OrdinalIgnoreCase))
+            _ = SetCustomerAsync(defCust);
+
         IsCartEmpty = true;
         SubtotalItems = 0m;
         TotalItemDiscount = 0m;
+        PpnNominal = 0m;
+        HasPpn = _session.StoreSettings.PpnPersen > 0m;
+        PpnLabelText = $"PPN ({_session.StoreSettings.PpnPersen:0.##}%)";
+        PpnText = "Rp 0";
         GrandTotal = 0m;
         SubtotalText = "Rp 0";
         DiscountText = "Rp 0";
@@ -953,12 +1109,57 @@ public partial class PosPageViewModel : ObservableObject, IDisposable
         if (!recRes.Success || recRes.Data is null)
             return (false, recRes.Error ?? $"Gagal memuat data struk {notrans}.");
 
-        var text = ReceiptFormatter.FormatSalesReceiptText(recRes.Data, _session.Terminal.ReceiptColumns);
+        int cols = _printService is not null
+            ? _printService.Config.Receipt.ReceiptColumns
+            : _session.Terminal.ReceiptColumns;
+        var text = ReceiptFormatter.FormatSalesReceiptText(recRes.Data, cols);
+
+        if (_printService is not null)
+        {
+            bool printLogo = _printService.Config.UseServerPrintBehavior
+                ? (recRes.Data.CetakLogoStruk || _session.StoreSettings.CetakLogoStruk)
+                : _printService.Config.LocalPrintLogoOnReceipt;
+
+            byte[]? logoBytes = null;
+            if (printLogo)
+            {
+                if (!_logoFetchAttempted)
+                {
+                    _logoFetchAttempted = true;
+                    var logoRes = await _api.DownloadCompanyLogoAsync();
+                    if (logoRes.Success && logoRes.Data is { Length: > 0 })
+                        _cachedLogoBytes = logoRes.Data;
+                }
+                logoBytes = _cachedLogoBytes;
+            }
+
+            var res = await _printService.PrintReceiptTextAsync(
+                text,
+                $"Struk {notrans}",
+                openDrawer: false,
+                enqueueOnFailure: true,
+                logoImageBytes: logoBytes);
+            if (!res.Success)
+                return (false, res.Queued ? $"Printer offline — struk {notrans} masuk antrean cetak." : (res.Error ?? "Printer struk gagal mencetak."));
+            return (true, null);
+        }
+
         var bytes = ReceiptFormatter.BuildEscPosBytes(text, cutPaper: true);
         if (!_hardware.PrintRawEscPos(_session.Terminal.PrinterName, bytes, out var printErr))
             return (false, printErr ?? "Printer struk gagal mencetak.");
 
         return (true, null);
+    }
+
+    public void SendVfdUpdate(string line1, string line2)
+    {
+        if (_printService is null || !_printService.Config.Vfd.Enabled)
+            return;
+        _ = Task.Run(async () =>
+        {
+            try { await _printService.SendVfdMessageAsync(line1, line2); }
+            catch { /* abaikan kesalahan non-fatal VFD */ }
+        });
     }
 
     public async Task ToggleTouchModeAsync()

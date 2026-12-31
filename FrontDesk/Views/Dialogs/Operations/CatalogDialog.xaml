@@ -71,7 +71,12 @@
                             Style="{StaticResource SubtleCardStyle}"
                             Visibility="{x:Bind ViewModel.IsItemsEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
-                                <FontIcon HorizontalAlignment="Center" FontSize="26" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE71D;" />
+                                <Image
+                                    Width="48"
+                                    Height="48"
+                                    HorizontalAlignment="Center"
+                                    Source="ms-appx:///Assets/Visuals/Fluent3D/magnifying_glass_3d.png"
+                                    Stretch="Uniform" />
                                 <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" Text="Barang Tidak Ditemukan" />
                                 <TextBlock HorizontalAlignment="Center" FontSize="12" Foreground="{ThemeResource ChartAxisTextBrush}" Text="Gunakan kata kunci atau barcode lain." />
                             </StackPanel>
@@ -141,6 +146,7 @@
                                 <StackPanel Spacing="2">
                                     <TextBlock FontSize="20" FontWeight="Bold" Foreground="{ThemeResource HeroCardFgBrush}" Typography.NumeralAlignment="Tabular" Text="{x:Bind ViewModel.DetailPrice, Mode=OneWay}" />
                                     <TextBlock FontSize="11.5" Foreground="{ThemeResource HeroCardMutedFgBrush}" Text="{x:Bind ViewModel.DetailMeta, Mode=OneWay}" TextWrapping="Wrap" />
+                                    <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource HeroCardFgBrush}" Text="{x:Bind ViewModel.DetailWholesaleText, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.HasDetailWholesale, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                 </StackPanel>
                             </Border>
 
@@ -212,7 +218,12 @@
                     Style="{StaticResource SubtleCardStyle}"
                     Visibility="{x:Bind ViewModel.IsBundlesEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
-                        <FontIcon HorizontalAlignment="Center" FontSize="28" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE7B8;" />
+                        <Image
+                            Width="48"
+                            Height="48"
+                            HorizontalAlignment="Center"
+                            Source="ms-appx:///Assets/Visuals/Fluent3D/package_3d.png"
+                            Stretch="Uniform" />
                         <TextBlock HorizontalAlignment="Center" FontWeight="SemiBold" Text="Belum Ada Paket Barang" />
                         <TextBlock HorizontalAlignment="Center" FontSize="12" Foreground="{ThemeResource ChartAxisTextBrush}" Text="Buat paket barang dari menu Master Data BackOffice." />
                     </StackPanel>

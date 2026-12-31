@@ -14,6 +14,13 @@ using Windows.System;
 
 namespace FrontDesk.Views;
 
+public enum PosWorkspaceMode
+{
+    Kasir = 0,
+    PriceTag = 1,
+    InternalUsage = 2
+}
+
 public sealed partial class PosPage : Page
 {
     public PosPageViewModel ViewModel { get; }
@@ -21,6 +28,7 @@ public sealed partial class PosPage : Page
     private readonly INavigationService _navigation;
     private CustomerDisplayWindow? _customerDisplay;
     private Storyboard? _spotlightFlashStoryboard;
+    private PosWorkspaceMode _currentMode = PosWorkspaceMode.Kasir;
 
     public PosPage()
     {
@@ -30,6 +38,11 @@ public sealed partial class PosPage : Page
         ViewModel = App.GetService<PosPageViewModel>();
         _dialogs = ViewModel.Dialogs;
         _navigation = ViewModel.Navigation;
+
+        PriceTagWorkspace.RequestBackToPos += () => _ = SwitchWorkspaceModeAsync(PosWorkspaceMode.Kasir);
+        PriceTagWorkspace.StatusNotificationRequested += msg => ViewModel.StatusBanner = msg;
+        InternalUsageWorkspace.RequestBackToPos += () => _ = SwitchWorkspaceModeAsync(PosWorkspaceMode.Kasir);
+        InternalUsageWorkspace.StatusNotificationRequested += msg => ViewModel.StatusBanner = msg;
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -52,7 +65,7 @@ public sealed partial class PosPage : Page
 
         ApplyRightPanelScaleWidth();
         ApplyBarcodeErrorVisualState();
-        App.MainWindow.SetCloseGuard(() => ConfirmExitOrLogoutAsync(isLogout: false));
+        App.MainWindow?.SetCloseGuard(() => ConfirmExitOrLogoutAsync(isLogout: false));
 
         try
         {
@@ -115,7 +128,10 @@ public sealed partial class PosPage : Page
                     ViewModel.DiscardCartDraft();
             }
 
-            if (ViewModel.Session.Terminal.DualScreenEnabled)
+            bool shouldOpenDualDisplay = ViewModel.Session.Terminal.DualDisplayFollowServer
+                ? (ViewModel.Session.StoreSettings.AktifDualDisplay || ViewModel.Session.Terminal.DualScreenEnabled)
+                : ViewModel.Session.Terminal.DualScreenEnabled;
+            if (shouldOpenDualDisplay)
                 OpenCustomerDisplay();
 
             var printSvc = App.GetService<Simpos.Printing.ISimposPrintService>();
@@ -134,7 +150,7 @@ public sealed partial class PosPage : Page
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        App.MainWindow.SetCloseGuard(null);
+        App.MainWindow?.SetCloseGuard(null);
         ViewModel.CartUpdated -= OnCartUpdated;
         ViewModel.ScanSucceeded -= OnScanSucceeded;
         ViewModel.ScanFailed -= OnScanFailed;
@@ -223,6 +239,17 @@ public sealed partial class PosPage : Page
     private void OnScanSucceeded()
     {
         if (!IsLoaded) return;
+        if (ViewModel.Session.Terminal.ScanBeepEnabled)
+        {
+            try
+            {
+                ElementSoundPlayer.Play(ElementSoundKind.Focus);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[PosPage] ElementSoundPlayer failed: {ex.Message}");
+            }
+        }
         _spotlightFlashStoryboard?.Stop();
 
         var anim = new DoubleAnimationUsingKeyFrames();
@@ -251,6 +278,8 @@ public sealed partial class PosPage : Page
     private void OnScanFailed()
     {
         ApplyBarcodeErrorVisualState();
+        if (!ViewModel.Session.Terminal.ScanBeepEnabled)
+            return;
         try
         {
             ElementSoundPlayer.Play(ElementSoundKind.GoBack);
@@ -406,6 +435,8 @@ public sealed partial class PosPage : Page
         try
         {
             await ViewModel.SetItemQtyAsync(row, nextQty);
+            if (ViewModel.CartItems.Contains(row) && Math.Abs(row.Qty - nextQty) > 0.0001m)
+                sender.Value = (double)row.Qty;
         }
         catch (Exception ex)
         {
@@ -474,6 +505,8 @@ public sealed partial class PosPage : Page
                 row.DiskonPersen = dlg.NewDiscPct;
                 row.DiskonNominal = dlg.NewDiscRp;
             }
+            if (!string.IsNullOrWhiteSpace(dlg.SupervisorOverrideToken))
+                ViewModel.ActiveSupervisorOverrideToken = dlg.SupervisorOverrideToken;
             row.RecalcSubtotal();
             ViewModel.RefreshSpotlightForSelected();
             await ViewModel.RecalculateTotalsAsync();
@@ -490,10 +523,13 @@ public sealed partial class PosPage : Page
 
         var dlg = new PaymentDialog(ViewModel);
         await _dialogs.ShowDialogAsync(dlg);
+        if (dlg.CustomerChangedInDialog && dlg.CreatedSale is null)
+            ViewModel.CurrentCustomer = dlg.SelectedCustomer;
         if (dlg.CreatedSale is not { } sale)
             return;
 
         _customerDisplay?.ShowThankYou(sale.Kembalian, ViewModel.StoreName);
+        ViewModel.SendVfdUpdate("TERIMA KASIH", $"Kembali Rp {sale.Kembalian:N0}");
 
         string? hwErr = null;
         if (dlg.ShouldOpenDrawer && !ViewModel.Hardware.OpenCashDrawer(ViewModel.Session.Terminal, out var drawerErr))
@@ -501,8 +537,14 @@ public sealed partial class PosPage : Page
 
         if (dlg.ShouldPrintReceipt)
         {
+            bool useServerPrint = ViewModel.Session.Terminal.UseServerPrintBehavior;
+            bool autoPrint = useServerPrint ? ViewModel.Session.StoreSettings.AutoCetakStruk : ViewModel.Session.Terminal.LocalAutoPrint;
+            bool askConfirm = useServerPrint
+                ? (!autoPrint && ViewModel.Session.StoreSettings.KonfirmasiCetak)
+                : (!autoPrint && ViewModel.Session.Terminal.PrinterConfirm);
+
             bool doPrint = true;
-            if (ViewModel.Session.Terminal.PrinterConfirm)
+            if (askConfirm)
             {
                 string promptMsg = $"Transaksi {sale.Notrans} tersimpan!\nCetak struk sekarang?"
                     + (sale.GetVoucher ? $"\n(Termasuk Voucher Promo: {sale.GetVoucherKode})" : "");
@@ -521,11 +563,22 @@ public sealed partial class PosPage : Page
         if (!string.IsNullOrWhiteSpace(hwErr))
             ViewModel.ErrorBanner = hwErr;
         await ViewModel.RefreshPendingCountAsync();
+
+        if (ViewModel.Session.StoreSettings.TampilBhpTransaksi)
+        {
+            bool openBhp = await _dialogs.ShowConfirmAsync(
+                "Pemakaian BHP Transaksi",
+                $"Transaksi {sale.Notrans} selesai.\nCatat pemakaian bahan habis pakai (BHP) sekarang?",
+                "Buka Workspace BHP",
+                "Lewati");
+            if (openBhp)
+                await SwitchWorkspaceModeAsync(PosWorkspaceMode.InternalUsage);
+        }
     });
 
     private Task OpenSearchItemAsync() => RunModalFlowAsync(async () =>
     {
-        var dlg = new SearchItemDialog(ViewModel.Api);
+        var dlg = new SearchItemDialog(ViewModel.Api, ViewModel.Session.StoreSettings);
         var res = await _dialogs.ShowDialogAsync(dlg);
         if ((res == ContentDialogResult.Primary || dlg.SelectedItem is not null) && dlg.SelectedItem is not null)
             await ViewModel.AddItemByCodeAsync(dlg.SelectedItem.KodeBarang, 1m, null);
@@ -534,7 +587,7 @@ public sealed partial class PosPage : Page
     private Task OpenCatalogAsync() => RunModalFlowAsync(async () =>
     {
         if (!ViewModel.CanCatalog) return;
-        var dlg = new CatalogDialog(ViewModel.Api);
+        var dlg = new CatalogDialog(ViewModel.Api, ViewModel.Session.StoreSettings);
         var res = await _dialogs.ShowDialogAsync(dlg);
         if (res == ContentDialogResult.Primary || dlg.SelectedBundleToAdd is not null || dlg.SelectedToAdd is not null)
         {
@@ -564,7 +617,7 @@ public sealed partial class PosPage : Page
             var st = await ViewModel.Api.GetCustomerStatusAsync(dlg.RequestEditCustomerCode);
             if (st.Success && st.Data is not null)
             {
-                var editDlg = new QuickMemberDialog(ViewModel.Api, st.Data);
+                var editDlg = new QuickMemberDialog(ViewModel.Api, st.Data, ViewModel.Session.StoreSettings.MasaAktifMemberBulan);
                 if (await _dialogs.ShowDialogAsync(editDlg) == ContentDialogResult.Primary)
                     await ViewModel.SetCustomerAsync(dlg.RequestEditCustomerCode);
             }
@@ -580,7 +633,7 @@ public sealed partial class PosPage : Page
     private async Task CreateNewMemberFlowCoreAsync()
     {
         if (!ViewModel.CanNewMember) return;
-        var dlg = new QuickMemberDialog(ViewModel.Api);
+        var dlg = new QuickMemberDialog(ViewModel.Api, existing: null, masaAktifMemberBulan: ViewModel.Session.StoreSettings.MasaAktifMemberBulan);
         if (await _dialogs.ShowDialogAsync(dlg) == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(dlg.SavedCustomerCode))
         {
             await ViewModel.SetCustomerAsync(dlg.SavedCustomerCode);
@@ -648,6 +701,11 @@ public sealed partial class PosPage : Page
             var authDlg = new SupervisorAuthDialog(ViewModel.Api, "Batalkan Transaksi");
             await _dialogs.ShowDialogAsync(authDlg);
             if (!authDlg.IsAuthorized) return;
+            await ViewModel.Api.RecordPosAuditEventAsync(
+                "CART",
+                $"Batalkan transaksi kasir ({ViewModel.CartItems.Count} item)",
+                "DELETE",
+                authDlg.OverrideToken);
         }
         else
         {
@@ -698,23 +756,202 @@ public sealed partial class PosPage : Page
         }
     }
 
+    private async void OnModeKasirClick(object sender, RoutedEventArgs e)
+    {
+        SyncModeToggleButtons(_currentMode);
+        await SwitchWorkspaceModeAsync(PosWorkspaceMode.Kasir);
+    }
+
+    private async void OnModePriceTagClick(object sender, RoutedEventArgs e)
+    {
+        SyncModeToggleButtons(_currentMode);
+        await SwitchWorkspaceModeAsync(PosWorkspaceMode.PriceTag);
+    }
+
+    private async void OnModeBhpClick(object sender, RoutedEventArgs e)
+    {
+        SyncModeToggleButtons(_currentMode);
+        await SwitchWorkspaceModeAsync(PosWorkspaceMode.InternalUsage);
+    }
+
+    private async void OnKasirModeShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a)
+    {
+        a.Handled = true;
+        await SwitchWorkspaceModeAsync(PosWorkspaceMode.Kasir);
+    }
+
+    private async void OnEscapeShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a)
+    {
+        if (_dialogs.IsDialogOpen || _currentMode == PosWorkspaceMode.Kasir)
+            return;
+
+        a.Handled = true;
+        await SwitchWorkspaceModeAsync(PosWorkspaceMode.Kasir);
+    }
+
+    private async Task SwitchWorkspaceModeAsync(PosWorkspaceMode target)
+    {
+        if (_dialogs.IsDialogOpen)
+        {
+            SyncModeToggleButtons(_currentMode);
+            return;
+        }
+
+        if (_currentMode == target)
+        {
+            SyncModeToggleButtons(target);
+            FocusActiveWorkspaceInput();
+            return;
+        }
+
+        if (target == PosWorkspaceMode.PriceTag && !ViewModel.CanPriceTag)
+        {
+            SyncModeToggleButtons(_currentMode);
+            return;
+        }
+
+        if (target == PosWorkspaceMode.InternalUsage)
+        {
+            bool authorized = await RequireSupervisorCoreAsync("Pemakaian Barang Internal");
+            if (!authorized)
+            {
+                SyncModeToggleButtons(_currentMode);
+                FocusActiveWorkspaceInput();
+                return;
+            }
+        }
+
+        _currentMode = target;
+        KasirWorkspaceGrid.Visibility = target == PosWorkspaceMode.Kasir ? Visibility.Visible : Visibility.Collapsed;
+        PriceTagWorkspace.Visibility = target == PosWorkspaceMode.PriceTag ? Visibility.Visible : Visibility.Collapsed;
+        InternalUsageWorkspace.Visibility = target == PosWorkspaceMode.InternalUsage ? Visibility.Visible : Visibility.Collapsed;
+        SyncModeToggleButtons(target);
+
+        if (target == PosWorkspaceMode.PriceTag)
+            PriceTagWorkspace.Activate();
+        else if (target == PosWorkspaceMode.InternalUsage)
+            InternalUsageWorkspace.Activate();
+        else
+            FocusBarcode();
+    }
+
+    private void SyncModeToggleButtons(PosWorkspaceMode mode)
+    {
+        if (ModeKasirBtn is null || ModePriceTagBtn is null || ModeBhpBtn is null) return;
+        ModeKasirBtn.IsChecked = mode == PosWorkspaceMode.Kasir;
+        ModePriceTagBtn.IsChecked = mode == PosWorkspaceMode.PriceTag;
+        ModeBhpBtn.IsChecked = mode == PosWorkspaceMode.InternalUsage;
+    }
+
+    private void FocusActiveWorkspaceInput()
+    {
+        switch (_currentMode)
+        {
+            case PosWorkspaceMode.PriceTag:
+                PriceTagWorkspace.FocusInput();
+                break;
+            case PosWorkspaceMode.InternalUsage:
+                InternalUsageWorkspace.FocusInput();
+                break;
+            default:
+                FocusBarcode();
+                break;
+        }
+    }
+
     // ─── UI Click & KeyboardAccelerator Bindings ─────────────────────────────
     private async void OnEditLineClick(object sender, RoutedEventArgs e) => await EditLineAsync((sender as FrameworkElement)?.Tag as CartItemModel);
-    private async void OnEditLineShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { a.Handled = true; await EditLineAsync(null); }
+    private async void OnEditLineShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a)
+    {
+        if (_currentMode != PosWorkspaceMode.Kasir) return;
+        a.Handled = true;
+        await EditLineAsync(null);
+    }
     private async void OnPayClick(object sender, RoutedEventArgs e) => await OpenPaymentAsync();
-    private async void OnPayShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { a.Handled = true; await OpenPaymentAsync(); }
+    private async void OnPayShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a)
+    {
+        if (_dialogs.IsDialogOpen) return;
+        a.Handled = true;
+        switch (_currentMode)
+        {
+            case PosWorkspaceMode.PriceTag:
+                await PriceTagWorkspace.TriggerPrintAsync();
+                break;
+            case PosWorkspaceMode.InternalUsage:
+                await InternalUsageWorkspace.TriggerSaveAsync();
+                break;
+            default:
+                await OpenPaymentAsync();
+                break;
+        }
+    }
     private async void OnCatalogClick(object sender, RoutedEventArgs e) => await OpenCatalogAsync();
-    private async void OnCatalogShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { a.Handled = true; await OpenCatalogAsync(); }
+    private async void OnCatalogShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a)
+    {
+        if (_currentMode != PosWorkspaceMode.Kasir) return;
+        a.Handled = true;
+        await OpenCatalogAsync();
+    }
     private async void OnSearchItemClick(object sender, RoutedEventArgs e) => await OpenSearchItemAsync();
-    private async void OnSearchItemShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { a.Handled = true; await OpenSearchItemAsync(); }
+    private async void OnSearchItemShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a)
+    {
+        if (_dialogs.IsDialogOpen) return;
+        a.Handled = true;
+        switch (_currentMode)
+        {
+            case PosWorkspaceMode.PriceTag:
+                await PriceTagWorkspace.TriggerSearchAsync();
+                break;
+            case PosWorkspaceMode.InternalUsage:
+                await InternalUsageWorkspace.TriggerSearchAsync();
+                break;
+            default:
+                await OpenSearchItemAsync();
+                break;
+        }
+    }
     private async void OnSelectCustomerClick(object sender, RoutedEventArgs e) => await OpenSelectCustomerAsync();
-    private async void OnSelectCustomerShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { a.Handled = true; await OpenSelectCustomerAsync(); }
-    private async void OnPendingShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { a.Handled = true; await SavePendingWithPrintPromptAsync(); }
+    private async void OnSelectCustomerShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a)
+    {
+        if (_currentMode != PosWorkspaceMode.Kasir) return;
+        a.Handled = true;
+        await OpenSelectCustomerAsync();
+    }
+    private async void OnPendingShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a)
+    {
+        if (_dialogs.IsDialogOpen) return;
+        a.Handled = true;
+        if (_currentMode == PosWorkspaceMode.PriceTag)
+            await PriceTagWorkspace.TriggerSavePdfAsync();
+        else if (_currentMode == PosWorkspaceMode.Kasir)
+            await SavePendingWithPrintPromptAsync();
+    }
     private async void OnSavePendingClick(object sender, RoutedEventArgs e) => await SavePendingWithPrintPromptAsync();
     private async void OnRecallPendingClick(object sender, RoutedEventArgs e) => await OpenRecallPendingAsync();
-    private async void OnRecallPendingShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { a.Handled = true; await OpenRecallPendingAsync(); }
+    private async void OnRecallPendingShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a)
+    {
+        if (_currentMode != PosWorkspaceMode.Kasir) return;
+        a.Handled = true;
+        await OpenRecallPendingAsync();
+    }
     private async void OnCancelTransactionClick(object sender, RoutedEventArgs e) => await CancelTransactionWithAuthAsync();
-    private async void OnCancelTransactionShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { a.Handled = true; await CancelTransactionWithAuthAsync(); }
+    private async void OnCancelTransactionShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a)
+    {
+        if (_dialogs.IsDialogOpen) return;
+        a.Handled = true;
+        switch (_currentMode)
+        {
+            case PosWorkspaceMode.PriceTag:
+                PriceTagWorkspace.TriggerClearQueue();
+                break;
+            case PosWorkspaceMode.InternalUsage:
+                InternalUsageWorkspace.TriggerClearQueue();
+                break;
+            default:
+                await CancelTransactionWithAuthAsync();
+                break;
+        }
+    }
 
     private void OnOpenDrawerShortcut(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a)
     {
@@ -741,16 +978,13 @@ public sealed partial class PosPage : Page
     private async void OnRedeemPointsClick(object sender, RoutedEventArgs e) =>
         await RunModalFlowAsync(OpenRedeemPointsCoreAsync);
 
-    private async void OnPriceTagClick(object sender, RoutedEventArgs e) => await RunModalFlowAsync(async () =>
-    {
-        if (!ViewModel.CanPriceTag) return;
-        await _dialogs.ShowDialogAsync(new PriceTagDialog(ViewModel.Api, ViewModel.Hardware, ViewModel.Session.Terminal));
-    });
+    private async void OnPriceTagClick(object sender, RoutedEventArgs e) =>
+        await SwitchWorkspaceModeAsync(PosWorkspaceMode.PriceTag);
 
     private async void OnRenewMemberClick(object sender, RoutedEventArgs e) => await RunModalFlowAsync(async () =>
     {
         if (!ViewModel.CurrentCustomer.IsMember) return;
-        var dlg = new QuickMemberDialog(ViewModel.Api, ViewModel.CurrentCustomer);
+        var dlg = new QuickMemberDialog(ViewModel.Api, ViewModel.CurrentCustomer, ViewModel.Session.StoreSettings.MasaAktifMemberBulan);
         if (await _dialogs.ShowDialogAsync(dlg) == ContentDialogResult.Primary)
         {
             await ViewModel.SetCustomerAsync(ViewModel.CurrentCustomer.KodePelanggan);
@@ -794,13 +1028,8 @@ public sealed partial class PosPage : Page
         await _dialogs.ShowDialogAsync(new ReceivablePayDialog(ViewModel.Api, ViewModel.CurrentCustomer.KodePelanggan, ViewModel.Hardware, ViewModel.Session.Terminal, ViewModel.StoreName));
     });
 
-    private async void OnInternalUsageClick(object sender, RoutedEventArgs e) => await RunModalFlowAsync(async () =>
-    {
-        if (!await RequireSupervisorCoreAsync("Pemakaian Barang Internal")) return;
-        var dlg = new InternalUsageDialog(ViewModel.Api, ViewModel.Session.StoreSettings.GudangPenjualan, ViewModel.Hardware, ViewModel.Session.Terminal, ViewModel.StoreName);
-        if (await _dialogs.ShowDialogAsync(dlg) == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(dlg.CreatedNotrans))
-            ViewModel.StatusBanner = $"Pemakaian barang internal tersimpan ({dlg.CreatedNotrans}).";
-    });
+    private async void OnInternalUsageClick(object sender, RoutedEventArgs e) =>
+        await SwitchWorkspaceModeAsync(PosWorkspaceMode.InternalUsage);
 
     private async void OnServiceOrdersClick(object sender, RoutedEventArgs e) => await RunModalFlowAsync(async () =>
     {

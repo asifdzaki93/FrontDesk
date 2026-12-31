@@ -13,12 +13,17 @@ namespace FrontDesk.Core.ViewModels.Dialogs;
 public sealed partial class CartLineEditDialogViewModel : DialogViewModelBase
 {
     private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
+    private readonly IKasirApiClient? _api;
+    private readonly decimal _unitCostInSellUnit;
 
     public string ItemName { get; }
     public string ItemSubtitle { get; }
     public ObservableCollection<UnitOption> AvailableUnits { get; }
     public bool CanEditPrice { get; }
     public bool CanEditDiscount { get; }
+    public bool CanChangeUnit { get; }
+    public bool BlockBelowCost { get; }
+    public bool IsPrivilegedUser { get; }
     public bool IsTouchMode { get; }
 
     public string HargaHeader => CanEditPrice ? "Harga Satuan (Rp)" : "Harga Satuan (Terkunci Kebijakan)";
@@ -50,6 +55,15 @@ public sealed partial class CartLineEditDialogViewModel : DialogViewModelBase
     private double _discRpDouble;
 
     [ObservableProperty] private string _previewSubtotalText = "Rp 0";
+    [ObservableProperty] private bool _isBelowCostViolation;
+    [ObservableProperty] private string _belowCostWarningText = string.Empty;
+    [ObservableProperty] private bool _showSupervisorOverrideBox;
+    [ObservableProperty] private bool _showAdminBelowCostConfirm;
+    [ObservableProperty] private bool _adminConfirmedBelowCost;
+    [ObservableProperty] private string _supervisorUsrId = "admin";
+    [ObservableProperty] private string _supervisorPassword = string.Empty;
+    [ObservableProperty] private bool _isBelowCostAuthorized;
+    public string? SupervisorOverrideToken { get; private set; }
 
     public string QtyError => GetFieldError(nameof(QtyDouble));
     public string DiscountError => GetFieldError(nameof(DiscPctDouble));
@@ -60,13 +74,26 @@ public sealed partial class CartLineEditDialogViewModel : DialogViewModelBase
     public decimal NewDiscPct { get; private set; }
     public decimal NewDiscRp { get; private set; }
 
-    public CartLineEditDialogViewModel(CartItemModel item, bool canEditPrice, bool canEditDiscount, bool isTouchMode = false)
+    public CartLineEditDialogViewModel(
+        CartItemModel item,
+        bool canEditPrice,
+        bool canEditDiscount,
+        bool isTouchMode = false,
+        bool blockBelowCost = false,
+        bool isPrivilegedUser = false,
+        IKasirApiClient? api = null,
+        bool canChangeUnit = true)
     {
+        _api = api;
+        _unitCostInSellUnit = item.HargaBeli * Math.Max(1m, item.JmlKonversi);
         ItemName = item.NamaBarang;
         ItemSubtitle = $"Kode: {item.KodeBarang}  •  Stok Tersedia: {item.StokAkhir:0.##} {item.SatuanDasar}";
         AvailableUnits = item.AvailableUnits;
         CanEditPrice = canEditPrice;
         CanEditDiscount = canEditDiscount;
+        CanChangeUnit = canChangeUnit && item.AvailableUnits.Count > 1;
+        BlockBelowCost = blockBelowCost;
+        IsPrivilegedUser = isPrivilegedUser;
         IsTouchMode = isTouchMode;
 
         _selectedUnitCode = item.SatuanJual;
@@ -97,6 +124,10 @@ public sealed partial class CartLineEditDialogViewModel : DialogViewModelBase
     partial void OnHargaDoubleChanged(double value) => UpdatePreview();
     partial void OnDiscPctDoubleChanged(double value) => UpdatePreview();
     partial void OnDiscRpDoubleChanged(double value) => UpdatePreview();
+    partial void OnAdminConfirmedBelowCostChanged(bool value)
+    {
+        if (value) ErrorMessage = null;
+    }
 
     public void UpdatePreview()
     {
@@ -106,13 +137,79 @@ public sealed partial class CartLineEditDialogViewModel : DialogViewModelBase
         decimal dr = SafeDec(DiscRpDouble);
         decimal gross = q * h;
         decimal disc = dr > 0m ? dr : Math.Round(gross * (dp / 100m), 2);
-        PreviewSubtotalText = $"Rp {Math.Max(0m, gross - disc).ToString("N0", Id)}";
+        decimal net = Math.Max(0m, gross - disc);
+        PreviewSubtotalText = $"Rp {net.ToString("N0", Id)}";
+
+        decimal unitNet = net / q;
+        bool violates = BlockBelowCost && _unitCostInSellUnit > 0m && (unitNet + 0.01m < _unitCostInSellUnit);
+        IsBelowCostViolation = violates;
+        if (violates)
+        {
+            BelowCostWarningText = $"Harga neto (Rp {unitNet:N0}) di bawah harga beli (Rp {_unitCostInSellUnit:N0}).";
+            ShowAdminBelowCostConfirm = IsPrivilegedUser && !IsBelowCostAuthorized;
+            ShowSupervisorOverrideBox = !IsPrivilegedUser && !IsBelowCostAuthorized && _api is not null;
+        }
+        else
+        {
+            BelowCostWarningText = string.Empty;
+            ShowAdminBelowCostConfirm = false;
+            ShowSupervisorOverrideBox = false;
+        }
+    }
+
+    [RelayCommand]
+    public async Task VerifySupervisorOverrideAsync()
+    {
+        if (_api is null) return;
+        ErrorMessage = null;
+        if (string.IsNullOrWhiteSpace(SupervisorUsrId) || string.IsNullOrWhiteSpace(SupervisorPassword))
+        {
+            ErrorMessage = "ID dan kata sandi Supervisor wajib diisi.";
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var res = await _api.VerifySupervisorDetailAsync(SupervisorUsrId.Trim(), SupervisorPassword, DialogToken);
+            if (!res.Success || res.Data is null)
+            {
+                ErrorMessage = res.Error ?? "Verifikasi Supervisor gagal.";
+                return;
+            }
+            SupervisorOverrideToken = res.Data.OverrideToken;
+            IsBelowCostAuthorized = true;
+            ShowSupervisorOverrideBox = false;
+            SupervisorPassword = string.Empty;
+            InfoMessage = $"Otorisasi harga < modal disetujui oleh {res.Data.SupervisorName}.";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     public bool TryCommit()
     {
         if (!ValidateForm())
             return false;
+
+        UpdatePreview();
+        if (IsBelowCostViolation)
+        {
+            if (IsPrivilegedUser && !AdminConfirmedBelowCost && !IsBelowCostAuthorized)
+            {
+                ErrorMessage = "Harga neto di bawah modal. Centang persetujuan override atau naikkan harga jual.";
+                return false;
+            }
+            if (!IsPrivilegedUser && !IsBelowCostAuthorized)
+            {
+                ErrorMessage = _api is not null
+                    ? "Harga neto di bawah harga beli. Verifikasi PIN Supervisor terlebih dahulu."
+                    : BelowCostWarningText;
+                return false;
+            }
+        }
 
         NewQty = Math.Max(0.01m, SafeDec(QtyDouble, 1m));
         NewUnit = string.IsNullOrWhiteSpace(SelectedUnitCode) ? NewUnit : SelectedUnitCode;

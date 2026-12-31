@@ -39,6 +39,7 @@ public sealed partial class CatalogDialogViewModel : DialogViewModelBase
 {
     private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
     private readonly IKasirApiClient _api;
+    private readonly StoreRuntimeSettings _storeSettings;
     private CancellationTokenSource? _detailCts;
 
     [ObservableProperty] private int _selectedTabIndex;
@@ -51,6 +52,8 @@ public sealed partial class CatalogDialogViewModel : DialogViewModelBase
     [ObservableProperty] private string _detailTitle = "Pilih barang untuk melihat rincian";
     [ObservableProperty] private string _detailPrice = "Rp 0";
     [ObservableProperty] private string _detailMeta = string.Empty;
+    [ObservableProperty] private string _detailWholesaleText = string.Empty;
+    [ObservableProperty] private bool _hasDetailWholesale;
     [ObservableProperty] private string? _productImageUrl;
     [ObservableProperty] private bool _hasNoGudangRows = true;
 
@@ -62,9 +65,10 @@ public sealed partial class CatalogDialogViewModel : DialogViewModelBase
     public ItemQuoteDto? SelectedToAdd { get; private set; }
     public BundleDto? SelectedBundleToAdd { get; private set; }
 
-    public CatalogDialogViewModel(IKasirApiClient api)
+    public CatalogDialogViewModel(IKasirApiClient api, StoreRuntimeSettings? storeSettings = null)
     {
         _api = api;
+        _storeSettings = storeSettings ?? new StoreRuntimeSettings();
     }
 
     private static string FormatRp(decimal v) => $"Rp {v.ToString("N0", Id)}";
@@ -103,7 +107,9 @@ public sealed partial class CatalogDialogViewModel : DialogViewModelBase
         ErrorMessage = null;
         try
         {
-            var res = await _api.SearchItemsAsync(Query?.Trim() ?? string.Empty, 40, DialogToken);
+            int maxCari = Math.Clamp(_storeSettings.MaxCari <= 0 ? 100 : _storeSettings.MaxCari, 10, 500);
+            string? searchBy = _storeSettings.IdPencarian is "NAMA" or "KODE" or "BARCODE" ? _storeSettings.IdPencarian : null;
+            var res = await _api.SearchItemsAsync(Query?.Trim() ?? string.Empty, maxCari, searchBy, DialogToken);
             Items.Clear();
             if (res.Success && res.Data is not null)
             {
@@ -140,6 +146,13 @@ public sealed partial class CatalogDialogViewModel : DialogViewModelBase
                 var q = qRes.Data;
                 DetailMeta = $"Stok Total: {q.StokAkhir:0.##} {q.SatuanDasar}  •  Sumber: {q.SumberHarga}"
                     + (string.IsNullOrWhiteSpace(q.NamaBarangBonus) ? string.Empty : $"\nBonus Promo: {q.NamaBarangBonus}");
+                DetailWholesaleText = _storeSettings.TampilHrgGrosir && q.HasWholesaleTiers ? $"Grosir: {q.WholesaleSummary}" : string.Empty;
+                HasDetailWholesale = !string.IsNullOrEmpty(DetailWholesaleText);
+            }
+            else
+            {
+                DetailWholesaleText = _storeSettings.TampilHrgGrosir && it.HasWholesaleTiers ? $"Grosir: {it.WholesaleSummary}" : string.Empty;
+                HasDetailWholesale = !string.IsNullOrEmpty(DetailWholesaleText);
             }
 
             UnitRows.Clear();
@@ -147,7 +160,10 @@ public sealed partial class CatalogDialogViewModel : DialogViewModelBase
             if (linked.Token.IsCancellationRequested) return;
             if (uRes.Success && uRes.Data is not null)
             {
-                foreach (var u in uRes.Data)
+                var unitSource = _storeSettings.AktifMultiSatuan
+                    ? uRes.Data
+                    : uRes.Data.Where(u => u.JmlKonversi <= 1m || string.Equals(u.KodeSatuan, it.SatuanDasar, StringComparison.OrdinalIgnoreCase));
+                foreach (var u in unitSource)
                     UnitRows.Add(new CatalogUnitRowVm(u.DisplayLabel, FormatRp(u.HrgPersatuan)));
             }
 
@@ -191,12 +207,14 @@ public sealed partial class CatalogDialogViewModel : DialogViewModelBase
 public sealed partial class QuickMemberDialogViewModel : DialogViewModelBase
 {
     private readonly IKasirApiClient _api;
+    private readonly int _defaultActiveMonths;
 
     public bool IsEditMode { get; }
     public bool CanEditKode => !IsEditMode;
     public string DialogTitle { get; }
     public string BannerTitle { get; }
     public string BannerSubtitle { get; }
+    public string ExtendButtonText { get; }
     public IReadOnlyList<string> LevelOptions { get; } = ["Level 1", "Level 2", "Level 3", "Level 4", "Level 5"];
 
     [ObservableProperty]
@@ -226,9 +244,12 @@ public sealed partial class QuickMemberDialogViewModel : DialogViewModelBase
     public string NamaError => GetFieldError(nameof(NamaPelanggan));
     public string? SavedCustomerCode { get; private set; }
 
-    public QuickMemberDialogViewModel(IKasirApiClient api, CustomerStatusModel? existing = null)
+    public QuickMemberDialogViewModel(IKasirApiClient api, CustomerStatusModel? existing = null, decimal masaAktifMemberBulan = 12m)
     {
         _api = api;
+        _defaultActiveMonths = Math.Max(1, (int)masaAktifMemberBulan);
+        _expiredDate = DateTimeOffset.Now.AddMonths(_defaultActiveMonths);
+        ExtendButtonText = $"+{_defaultActiveMonths} Bulan";
         IsEditMode = existing is { IsMember: true };
         DialogTitle = IsEditMode ? $"Edit Data Member — {existing!.KodePelanggan}" : "Daftar Member Baru";
         BannerTitle = IsEditMode ? $"Saldo Poin Saat Ini: {existing!.Poin:N0} Poin (Tetap Aman)" : "Pendaftaran Member Cepat";
@@ -262,8 +283,17 @@ public sealed partial class QuickMemberDialogViewModel : DialogViewModelBase
         };
     }
 
+    public async Task InitializeAsync()
+    {
+        if (IsEditMode || !string.IsNullOrWhiteSpace(KodePelanggan))
+            return;
+        var res = await _api.GetNextCustomerCodeAsync(DialogToken);
+        if (res.Success && !string.IsNullOrWhiteSpace(res.Data) && string.IsNullOrWhiteSpace(KodePelanggan))
+            KodePelanggan = res.Data!;
+    }
+
     [RelayCommand]
-    public void ExtendOneYear() => ExpiredDate = DateTimeOffset.Now.AddYears(1);
+    public void ExtendOneYear() => ExpiredDate = DateTimeOffset.Now.AddMonths(_defaultActiveMonths);
 
     public Task<bool> SubmitAsync() => ExecuteGuardedAsync(async ct =>
     {

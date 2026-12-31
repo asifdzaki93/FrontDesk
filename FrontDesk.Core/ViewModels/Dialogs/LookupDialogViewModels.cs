@@ -33,10 +33,14 @@ public sealed partial class SearchItemDialogViewModel : DialogViewModelBase
 {
     private static readonly CultureInfo Id = CultureInfo.GetCultureInfo("id-ID");
     private readonly IKasirApiClient _api;
+    private readonly StoreRuntimeSettings _storeSettings;
     private CancellationTokenSource? _searchCts;
     private CancellationTokenSource? _detailCts;
 
+    public IReadOnlyList<string> SearchByOptions { get; } = ["SEMUA", "NAMA", "KODE", "BARCODE"];
+
     [ObservableProperty] private string _query = string.Empty;
+    [ObservableProperty] private string _selectedSearchBy = "NAMA";
     [ObservableProperty] private SearchItemRowVm? _selectedRow;
     [ObservableProperty] private bool _isEmpty;
     [ObservableProperty] private string _listSectionHeader = "PRODUK TERLARIS (30 HARI TERAKHIR)";
@@ -50,6 +54,8 @@ public sealed partial class SearchItemDialogViewModel : DialogViewModelBase
     [ObservableProperty] private bool _hasPreviewTerjual;
     [ObservableProperty] private string _previewBonusText = string.Empty;
     [ObservableProperty] private bool _hasPreviewBonus;
+    [ObservableProperty] private string _previewWholesaleText = string.Empty;
+    [ObservableProperty] private bool _hasPreviewWholesale;
     [ObservableProperty] private string? _productImageUrl;
     [ObservableProperty] private bool _hasNoGudangRows = true;
 
@@ -58,9 +64,12 @@ public sealed partial class SearchItemDialogViewModel : DialogViewModelBase
     public ObservableCollection<CatalogGudangRowVm> GudangRows { get; } = [];
     public ItemQuoteDto? CommittedItem { get; private set; }
 
-    public SearchItemDialogViewModel(IKasirApiClient api)
+    public SearchItemDialogViewModel(IKasirApiClient api, StoreRuntimeSettings? storeSettings = null)
     {
         _api = api;
+        _storeSettings = storeSettings ?? new StoreRuntimeSettings();
+        var idPenc = (_storeSettings.IdPencarian ?? "NAMA").Trim().ToUpperInvariant();
+        _selectedSearchBy = SearchByOptions.Contains(idPenc) ? idPenc : "NAMA";
     }
 
     private static string FormatRp(decimal v) => $"Rp {v.ToString("N0", Id)}";
@@ -83,6 +92,8 @@ public sealed partial class SearchItemDialogViewModel : DialogViewModelBase
             HasPreviewTerjual = false;
             PreviewBonusText = string.Empty;
             HasPreviewBonus = false;
+            PreviewWholesaleText = string.Empty;
+            HasPreviewWholesale = false;
             ProductImageUrl = null;
             UnitRows.Clear();
             GudangRows.Clear();
@@ -101,6 +112,8 @@ public sealed partial class SearchItemDialogViewModel : DialogViewModelBase
         PreviewTerjualText = HasPreviewTerjual ? $"Terjual {it.QtyTerjual:0.##} (30 hr)" : string.Empty;
         HasPreviewBonus = !string.IsNullOrWhiteSpace(it.NamaBarangBonus);
         PreviewBonusText = HasPreviewBonus ? $"Bonus: {it.NamaBarangBonus}" : string.Empty;
+        PreviewWholesaleText = _storeSettings.TampilHrgGrosir ? it.WholesaleSummary : string.Empty;
+        HasPreviewWholesale = !string.IsNullOrEmpty(PreviewWholesaleText);
 
         _ = LoadDetailAsync(it);
     }
@@ -125,6 +138,11 @@ public sealed partial class SearchItemDialogViewModel : DialogViewModelBase
                 PreviewSumberText = q.SumberHarga;
                 HasPreviewBonus = !string.IsNullOrWhiteSpace(q.NamaBarangBonus);
                 PreviewBonusText = HasPreviewBonus ? $"Bonus: {q.NamaBarangBonus}" : string.Empty;
+                if (_storeSettings.TampilHrgGrosir && q.HasWholesaleTiers)
+                {
+                    PreviewWholesaleText = q.WholesaleSummary;
+                    HasPreviewWholesale = true;
+                }
             }
 
             UnitRows.Clear();
@@ -132,7 +150,10 @@ public sealed partial class SearchItemDialogViewModel : DialogViewModelBase
             if (linked.Token.IsCancellationRequested) return;
             if (uRes.Success && uRes.Data is not null)
             {
-                foreach (var u in uRes.Data)
+                var unitSource = _storeSettings.AktifMultiSatuan
+                    ? uRes.Data
+                    : uRes.Data.Where(u => u.JmlKonversi <= 1m || string.Equals(u.KodeSatuan, it.SatuanDasar, StringComparison.OrdinalIgnoreCase));
+                foreach (var u in unitSource)
                     UnitRows.Add(new CatalogUnitRowVm(u.DisplayLabel, FormatRp(u.HrgPersatuan)));
             }
 
@@ -166,18 +187,20 @@ public sealed partial class SearchItemDialogViewModel : DialogViewModelBase
         try
         {
             var trimmed = Query?.Trim() ?? string.Empty;
+            int maxCari = Math.Clamp(_storeSettings.MaxCari <= 0 ? 100 : _storeSettings.MaxCari, 10, 500);
+            string? searchBy = SelectedSearchBy is "NAMA" or "KODE" or "BARCODE" ? SelectedSearchBy : null;
             ApiResult<List<ItemQuoteDto>> res;
             if (string.IsNullOrEmpty(trimmed))
             {
                 ListSectionHeader = "PRODUK TERLARIS (30 HARI TERAKHIR)";
-                res = await _api.GetTopItemsAsync(45, 30, linked.Token);
+                res = await _api.GetTopItemsAsync(Math.Min(maxCari, 100), 30, linked.Token);
                 if (!res.Success || res.Data is null || res.Data.Count == 0)
-                    res = await _api.SearchItemsAsync(string.Empty, 45, linked.Token);
+                    res = await _api.SearchItemsAsync(string.Empty, maxCari, searchBy, linked.Token);
             }
             else
             {
                 ListSectionHeader = $"HASIL PENCARIAN \"{trimmed}\"";
-                res = await _api.SearchItemsAsync(trimmed, 45, linked.Token);
+                res = await _api.SearchItemsAsync(trimmed, maxCari, searchBy, linked.Token);
             }
 
             if (linked.Token.IsCancellationRequested) return;

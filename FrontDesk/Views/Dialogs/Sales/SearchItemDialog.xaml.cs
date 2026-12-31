@@ -15,13 +15,24 @@ public sealed partial class SearchItemDialog : ContentDialog
     public SearchItemDialogViewModel ViewModel { get; }
     public ItemQuoteDto? SelectedItem => ViewModel.CommittedItem;
     private readonly DispatcherTimer _debounceTimer;
+    private readonly Action<ItemQuoteDto>? _onQuickAppend;
     private bool _isInitializing = true;
 
-    public SearchItemDialog(IKasirApiClient api)
+    public SearchItemDialog(
+        IKasirApiClient api,
+        StoreRuntimeSettings? storeSettings = null,
+        Action<ItemQuoteDto>? onQuickAppend = null)
     {
-        ViewModel = new SearchItemDialogViewModel(api);
+        _onQuickAppend = onQuickAppend;
+        ViewModel = new SearchItemDialogViewModel(api, storeSettings);
         DataContext = ViewModel;
         InitializeComponent();
+
+        if (_onQuickAppend is not null)
+        {
+            SecondaryButtonText = "Tambah & Lanjut";
+            SecondaryButtonClick += OnSecondaryAppendClick;
+        }
 
         _debounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
         _debounceTimer.Tick += async (_, _) =>
@@ -97,4 +108,18 @@ public sealed partial class SearchItemDialog : ContentDialog
 
     private void OnPrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args) =>
         ViewModel.CommitSelection();
+
+    private void OnSecondaryAppendClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    {
+        args.Cancel = true;
+        ViewModel.CommitSelection();
+        if (ViewModel.CommittedItem is { } item)
+        {
+            _onQuickAppend?.Invoke(item);
+            ViewModel.ErrorMessage = null;
+            Title = $"Cari Barang [F10] — Ditambahkan: {item.NamaBarang}";
+        }
+        SearchBox.SelectAll();
+        SearchBox.Focus(FocusState.Programmatic);
+    }
 }

@@ -3,10 +3,12 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:FrontDesk.Core.Models"
+    xmlns:workspaces="using:FrontDesk.Views.Workspaces"
     Background="Transparent"
     KeyboardAcceleratorPlacementMode="Hidden">
 
     <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="F1" Invoked="OnKasirModeShortcut" />
         <KeyboardAccelerator Key="F2" Invoked="OnEditLineShortcut" />
         <KeyboardAccelerator Key="F4" Invoked="OnPayShortcut" />
         <KeyboardAccelerator Key="F6" Invoked="OnToggleTouchModeShortcut" />
@@ -15,6 +17,7 @@
         <KeyboardAccelerator Key="F9" Invoked="OnPettyCashShortcut" />
         <KeyboardAccelerator Key="F10" Invoked="OnSearchItemShortcut" />
         <KeyboardAccelerator Key="F11" Invoked="OnToggleFullScreenShortcut" />
+        <KeyboardAccelerator Key="Escape" Invoked="OnEscapeShortcut" />
         <KeyboardAccelerator Key="P" Modifiers="Control" Invoked="OnPendingShortcut" />
         <KeyboardAccelerator Key="R" Modifiers="Control" Invoked="OnRecallPendingShortcut" />
         <KeyboardAccelerator Key="B" Modifiers="Control" Invoked="OnCancelTransactionShortcut" />
@@ -28,10 +31,11 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!--  WINUI 3 STANDING-ERGONOMICS HEADER & COMMANDBAR  -->
-        <Border Padding="16,6" Style="{StaticResource CardContainerStyle}">
+        <!--  WINUI 3 STANDING-ERGONOMICS HEADER, MODE SWITCHER & COMMANDBAR  -->
+        <Border Padding="14,6" Style="{StaticResource CardContainerStyle}">
             <Grid ColumnSpacing="10">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
@@ -103,9 +107,68 @@
                     </Button>
                 </StackPanel>
 
+                <!--  Segmented Mode Switcher (Kasir | Price Tag | BHP)  -->
+                <Border
+                    Grid.Column="1"
+                    Padding="3"
+                    VerticalAlignment="Center"
+                    CornerRadius="8"
+                    Background="{ThemeResource CardSubtleBrush}"
+                    BorderBrush="{ThemeResource CardBorderBrush}"
+                    BorderThickness="1">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <ToggleButton
+                            x:Name="ModeKasirBtn"
+                            MinHeight="34"
+                            Padding="11,4"
+                            Click="OnModeKasirClick"
+                            CornerRadius="6"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            IsChecked="True"
+                            ToolTipService.ToolTip="Mode Penjualan Kasir Utama (F1 / Esc)">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon FontSize="13" Glyph="&#xE7BF;" />
+                                <TextBlock Text="Kasir" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton
+                            x:Name="ModePriceTagBtn"
+                            MinHeight="34"
+                            Padding="11,4"
+                            Click="OnModePriceTagClick"
+                            CornerRadius="6"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            IsChecked="False"
+                            ToolTipService.ToolTip="Workspace Cetak Price Tag &amp; Label Barcode Multi-Barang"
+                            Visibility="{x:Bind ViewModel.CanPriceTag, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon FontSize="13" Glyph="&#xE8EC;" />
+                                <TextBlock Text="Price Tag" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton
+                            x:Name="ModeBhpBtn"
+                            MinHeight="34"
+                            Padding="11,4"
+                            Click="OnModeBhpClick"
+                            CornerRadius="6"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            IsChecked="False"
+                            ToolTipService.ToolTip="Workspace Pemakaian Barang Internal / BHP">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon FontSize="13" Glyph="&#xE7B8;" />
+                                <TextBlock Text="Pemakaian BHP" />
+                            </StackPanel>
+                        </ToggleButton>
+                    </StackPanel>
+                </Border>
+
                 <!--  Native WinUI 3 CommandBar  -->
                 <CommandBar
-                    Grid.Column="1"
+                    Grid.Column="2"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Center"
                     Background="Transparent"
@@ -257,7 +320,7 @@
         </Border>
 
         <!--  MAIN 2-COLUMN STANDING POS WORKSPACE  -->
-        <Grid Grid.Row="1" ColumnSpacing="14">
+        <Grid x:Name="KasirWorkspaceGrid" Grid.Row="1" ColumnSpacing="14">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition x:Name="RightCheckoutColumn" Width="404" />
@@ -506,7 +569,12 @@
                             Spacing="10"
                             Opacity="0.9"
                             Visibility="{x:Bind ViewModel.IsCartEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <FontIcon HorizontalAlignment="Center" FontSize="52" Foreground="{ThemeResource ChartAxisTextBrush}" Glyph="&#xE7BF;" />
+                            <Image
+                                Width="72"
+                                Height="72"
+                                HorizontalAlignment="Center"
+                                Source="ms-appx:///Assets/Visuals/Fluent3D/shopping_cart_3d.png"
+                                Stretch="Uniform" />
                             <TextBlock HorizontalAlignment="Center" FontSize="20" FontWeight="Bold" Text="Siap Menerima Scan Barcode" />
                             <TextBlock
                                 HorizontalAlignment="Center"
@@ -792,7 +860,7 @@
                             Padding="10,8"
                             CornerRadius="8"
                             Background="{ThemeResource StatusInfoBgBrush}"
-                            Visibility="{x:Bind ViewModel.CurrentCustomer.IsBirthdayToday, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                            Visibility="{x:Bind ViewModel.ShowBirthdayGiftBanner, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -816,6 +884,10 @@
                         <Grid>
                             <TextBlock FontSize="14.5" Foreground="{ThemeResource ChartAxisTextBrush}" Text="Diskon Item" />
                             <TextBlock HorizontalAlignment="Right" FontSize="15.5" FontWeight="Bold" Style="{StaticResource PosNumericTextStyle}" Foreground="{ThemeResource StatusSuccessFgBrush}" Text="{x:Bind ViewModel.DiscountText, Mode=OneWay}" />
+                        </Grid>
+                        <Grid Visibility="{x:Bind ViewModel.HasPpn, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <TextBlock FontSize="14.5" Foreground="{ThemeResource ChartAxisTextBrush}" Text="{x:Bind ViewModel.PpnLabelText, Mode=OneWay}" />
+                            <TextBlock HorizontalAlignment="Right" FontSize="15.5" FontWeight="Bold" Style="{StaticResource PosNumericTextStyle}" Text="{x:Bind ViewModel.PpnText, Mode=OneWay}" />
                         </Grid>
                         <Border
                             Margin="0,2,0,0"
@@ -857,5 +929,17 @@
                 </StackPanel>
             </Grid>
         </Grid>
+
+        <!--  MULTI-ITEM WORKSPACE: CETAK PRICE TAG & LABEL BARCODE  -->
+        <workspaces:PriceTagWorkspaceControl
+            x:Name="PriceTagWorkspace"
+            Grid.Row="1"
+            Visibility="Collapsed" />
+
+        <!--  MULTI-ITEM WORKSPACE: PEMAKAIAN BARANG INTERNAL (BHP)  -->
+        <workspaces:InternalUsageWorkspaceControl
+            x:Name="InternalUsageWorkspace"
+            Grid.Row="1"
+            Visibility="Collapsed" />
     </Grid>
 </Page>

@@ -31,10 +31,10 @@
             </SelectorBarItem>
         </SelectorBar>
 
-        <Grid MinHeight="255">
+        <Grid MinHeight="295">
             <!--  TAB 1: THERMAL STRUK  -->
             <Border x:Name="PrinterTabPanel" Padding="14" Style="{StaticResource SubtleCardStyle}">
-                <StackPanel Spacing="10">
+                <StackPanel Spacing="9">
                     <Grid ColumnSpacing="10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="1.35*" />
@@ -66,7 +66,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="1.45*" />
                             <ColumnDefinition Width="0.9*" />
-                            <ColumnDefinition Width="0.6*" />
+                            <ColumnDefinition Width="0.55*" />
                             <ColumnDefinition Width="0.55*" />
                         </Grid.ColumnDefinitions>
                         <ComboBox
@@ -76,12 +76,19 @@
                             IsEditable="True"
                             ItemsSource="{x:Bind ViewModel.InstalledPrinters}"
                             Text="{x:Bind ViewModel.PrinterName, Mode=TwoWay}" />
-                        <TextBox
-                            x:Name="ReceiptPortBox"
-                            HorizontalAlignment="Stretch"
-                            Header="Port (COM1 / LPT1)"
-                            PlaceholderText="LPT1 / COM1"
-                            Visibility="Collapsed" />
+                        <Grid x:Name="ReceiptPortGrid" ColumnSpacing="6" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="96" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="ReceiptPortBox" Header="Port (COM1/LPT1)" PlaceholderText="LPT1 / COM1" />
+                            <ComboBox
+                                Grid.Column="1"
+                                HorizontalAlignment="Stretch"
+                                Header="Baud"
+                                ItemsSource="{x:Bind ViewModel.SerialBaudRateOptions}"
+                                SelectedIndex="{x:Bind ViewModel.SelectedReceiptBaudIndex, Mode=TwoWay}" />
+                        </Grid>
                         <Grid x:Name="ReceiptTcpGrid" ColumnSpacing="6" Visibility="Collapsed">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -100,7 +107,7 @@
                         <NumberBox
                             x:Name="ReceiptFeedBox"
                             Grid.Column="2"
-                            Header="Feed Baris"
+                            Header="Feed"
                             Minimum="0"
                             Maximum="10"
                             SpinButtonPlacementMode="Compact"
@@ -119,18 +126,33 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <CheckBox Content="Konfirmasi Sebelum Cetak" IsChecked="{x:Bind ViewModel.PrinterConfirm, Mode=TwoWay}" />
-                        <CheckBox x:Name="ReceiptAutoCutCheck" Grid.Column="1" Content="Potong Kertas Otomatis" IsChecked="True" />
-                        <Button Grid.Column="2" Click="OnTestReceiptClick" Content="Test Print Struk" />
+                        <CheckBox Content="Aktifkan Printer Struk" IsChecked="{x:Bind ViewModel.ReceiptEnabled, Mode=TwoWay}" />
+                        <CheckBox x:Name="ReceiptAutoCutCheck" Grid.Column="1" Content="Potong Otomatis" IsChecked="True" />
+                        <CheckBox Grid.Column="2" Content="Ikuti Aturan Server" IsChecked="{x:Bind ViewModel.UseServerPrintBehavior, Mode=TwoWay}" ToolTipService.ToolTip="Matikan untuk memakai override auto-cetak &amp; logo khusus PC ini." />
+                        <Button Grid.Column="3" Click="OnTestReceiptClick" Content="Test Print" />
+                    </Grid>
+
+                    <Grid
+                        ColumnSpacing="10"
+                        Visibility="{x:Bind ViewModel.IsLocalPrintOverride, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <CheckBox Content="Auto-Cetak Langsung (PC ini)" IsChecked="{x:Bind ViewModel.LocalAutoPrint, Mode=TwoWay}" />
+                        <CheckBox Grid.Column="1" Content="Konfirmasi Cetak (PC ini)" IsChecked="{x:Bind ViewModel.PrinterConfirm, Mode=TwoWay}" />
+                        <CheckBox Grid.Column="2" Content="Cetak Logo Struk (PC ini)" IsChecked="{x:Bind ViewModel.LocalPrintLogoOnReceipt, Mode=TwoWay}" />
                     </Grid>
 
                     <TextBlock
                         x:Name="PrinterStatusHint"
                         FontSize="11.5"
                         Foreground="{ThemeResource ChartAxisTextBrush}"
-                        Text="Profil printer disimpan per komputer dan dipakai bersama FrontDesk &amp; BackOffice." />
+                        Text="Profil printer &amp; aturan override disimpan lokal per komputer terminal kasir." />
                 </StackPanel>
             </Border>
 
@@ -195,8 +217,9 @@
 
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="1.35*" />
-                                <ColumnDefinition Width="0.8*" />
+                                <ColumnDefinition Width="1.2*" />
+                                <ColumnDefinition Width="0.7*" />
+                                <ColumnDefinition Width="0.6*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <ComboBox
@@ -221,11 +244,36 @@
                                 <ComboBoxItem Tag="203" Content="203 DPI" />
                                 <ComboBoxItem Tag="300" Content="300 DPI" />
                             </ComboBox>
-                            <Button
+                            <NumberBox
                                 Grid.Column="2"
+                                Header="Copy"
+                                Minimum="1"
+                                Maximum="100"
+                                SpinButtonPlacementMode="Compact"
+                                Value="{x:Bind ViewModel.LabelCopiesDouble, Mode=TwoWay}" />
+                            <Button
+                                Grid.Column="3"
                                 VerticalAlignment="Bottom"
                                 Click="OnTestLabelClick"
-                                Content="Test Label" />
+                                Content="Test" />
+                        </Grid>
+
+                        <Grid ColumnSpacing="8" RowSpacing="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <CheckBox Content="Toko" IsChecked="{x:Bind ViewModel.LabelShowStoreName, Mode=TwoWay}" />
+                            <CheckBox Grid.Column="1" Content="Nama Brg" IsChecked="{x:Bind ViewModel.LabelShowName, Mode=TwoWay}" />
+                            <CheckBox Grid.Column="2" Content="Harga" IsChecked="{x:Bind ViewModel.LabelShowPrice, Mode=TwoWay}" />
+                            <CheckBox Grid.Row="1" Content="Satuan" IsChecked="{x:Bind ViewModel.LabelShowUnit, Mode=TwoWay}" />
+                            <CheckBox Grid.Row="1" Grid.Column="1" Content="Kode/PLU" IsChecked="{x:Bind ViewModel.LabelShowPlu, Mode=TwoWay}" />
+                            <CheckBox Grid.Row="1" Grid.Column="2" Content="Kode Rak" IsChecked="{x:Bind ViewModel.LabelShowRackCode, Mode=TwoWay}" />
                         </Grid>
                     </StackPanel>
                 </Border>
@@ -278,27 +326,48 @@
                 </Border>
             </Grid>
 
-            <!--  TAB 3: LACI KASIR  -->
+            <!--  TAB 3: LACI KASIR & VFD POLE DISPLAY  -->
             <Border x:Name="DrawerTabPanel" Padding="14" Style="{StaticResource SubtleCardStyle}" Visibility="Collapsed">
-                <StackPanel Spacing="10">
-                    <CheckBox
-                        Content="Buka laci lewat printer thermal struk (kabel RJ11)"
-                        IsChecked="{x:Bind ViewModel.CashierPrinterUsb, Mode=TwoWay}" />
+                <StackPanel Spacing="9">
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <CheckBox Content="Aktifkan Laci Kasir" IsChecked="{x:Bind ViewModel.DrawerEnabled, Mode=TwoWay}" />
+                        <CheckBox Grid.Column="1" Content="Buka Otomatis saat Tunai" IsChecked="{x:Bind ViewModel.DrawerAutoOpenOnCash, Mode=TwoWay}" />
+                        <CheckBox Grid.Column="2" Content="Lewat RJ11 Printer Struk" IsChecked="{x:Bind ViewModel.CashierPrinterUsb, Mode=TwoWay}" />
+                    </Grid>
 
                     <Grid ColumnSpacing="10">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1*" />
-                            <ColumnDefinition Width="1.4*" />
+                            <ColumnDefinition Width="1.2*" />
+                            <ColumnDefinition Width="0.75*" />
+                            <ColumnDefinition Width="0.65*" />
+                            <ColumnDefinition Width="1.2*" />
                         </Grid.ColumnDefinitions>
+                        <ComboBox
+                            HorizontalAlignment="Stretch"
+                            Header="Preset Tipe Laci"
+                            ItemsSource="{x:Bind ViewModel.DrawerPresetOptions}"
+                            SelectedIndex="{x:Bind ViewModel.SelectedDrawerPresetIndex, Mode=TwoWay}" />
                         <TextBox
-                            Header="Port Laci Terpisah (non-RJ11)"
+                            Grid.Column="1"
+                            Header="Port Terpisah"
                             PlaceholderText="USB1 / COM1 / LPT1"
                             Text="{x:Bind ViewModel.PortCashDrawer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                        <StackPanel Grid.Column="1" Spacing="3">
+                        <ComboBox
+                            Grid.Column="2"
+                            HorizontalAlignment="Stretch"
+                            Header="Baud"
+                            ItemsSource="{x:Bind ViewModel.SerialBaudRateOptions}"
+                            SelectedIndex="{x:Bind ViewModel.SelectedDrawerBaudIndex, Mode=TwoWay}" />
+                        <StackPanel Grid.Column="3" Spacing="2">
                             <TextBox
-                                Header="Kode Buka Laci"
+                                Header="Kode Pulsa Laci"
                                 PlaceholderText="27,112,0,64,240"
-                                ToolTipService.ToolTip="Kode angka pulsa pembuka laci dipisahkan koma (standar: 27,112,0,64,240)"
+                                ToolTipService.ToolTip="Kode angka pulsa pembuka laci dipisahkan koma"
                                 Text="{x:Bind ViewModel.DrawerCodeCsv, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                             <TextBlock
                                 Style="{StaticResource FormErrorTextStyle}"
@@ -307,41 +376,75 @@
                         </StackPanel>
                     </Grid>
 
-                    <TextBlock
-                        FontSize="12"
-                        Foreground="{ThemeResource ChartAxisTextBrush}"
-                        Text="Standar laci kasir thermal umumnya memakai kode 27,112,0,64,240." />
+                    <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
 
-                    <Button
-                        HorizontalAlignment="Left"
-                        Command="{x:Bind ViewModel.TestDrawerCommand}"
-                        Content="Test Buka Laci" />
+                    <TextBlock FontSize="12.5" FontWeight="SemiBold" Text="Layar Pembeli VFD (Pole Display Serial 2×20)" />
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="0.9*" />
+                            <ColumnDefinition Width="0.7*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <CheckBox VerticalAlignment="Bottom" Content="Aktifkan Pole Display VFD" IsChecked="{x:Bind ViewModel.VfdEnabled, Mode=TwoWay}" />
+                        <TextBox
+                            Grid.Column="1"
+                            Header="Port VFD (COM)"
+                            PlaceholderText="COM2"
+                            Text="{x:Bind ViewModel.VfdPortName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <ComboBox
+                            Grid.Column="2"
+                            HorizontalAlignment="Stretch"
+                            Header="Baud"
+                            ItemsSource="{x:Bind ViewModel.SerialBaudRateOptions}"
+                            SelectedIndex="{x:Bind ViewModel.SelectedVfdBaudIndex, Mode=TwoWay}" />
+                        <Button
+                            Grid.Column="3"
+                            VerticalAlignment="Bottom"
+                            Command="{x:Bind ViewModel.TestDrawerCommand}"
+                            Content="Test Laci" />
+                        <Button
+                            Grid.Column="4"
+                            VerticalAlignment="Bottom"
+                            Click="OnTestVfdClick"
+                            Content="Test VFD" />
+                    </Grid>
                 </StackPanel>
             </Border>
 
             <!--  TAB 4: TAMPILAN & ATURAN KASIR  -->
             <Border x:Name="RulesTabPanel" Padding="14" Style="{StaticResource SubtleCardStyle}" Visibility="Collapsed">
-                <StackPanel Spacing="10">
-                    <Grid ColumnSpacing="12">
+                <StackPanel Spacing="9">
+                    <Grid ColumnSpacing="10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="1.2*" />
                             <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="0.8*" />
                         </Grid.ColumnDefinitions>
                         <ComboBox
                             HorizontalAlignment="Stretch"
                             Header="Skala Jarak Pandang Layar"
                             ItemsSource="{x:Bind ViewModel.DisplayScaleOptions}"
                             SelectedIndex="{x:Bind ViewModel.SelectedDisplayScaleIndex, Mode=TwoWay}" />
-                        <ToggleSwitch
+                        <ComboBox
                             Grid.Column="1"
-                            Header="Mode Layar Sentuh"
-                            IsOn="{x:Bind ViewModel.TouchMode, Mode=TwoWay}"
-                            OffContent="Keyboard &amp; Scanner"
-                            OnContent="Layar Sentuh &amp; Numpad" />
+                            HorizontalAlignment="Stretch"
+                            Header="Monitor Layar Pelanggan"
+                            ItemsSource="{x:Bind ViewModel.MonitorOptions}"
+                            SelectedIndex="{x:Bind ViewModel.SelectedDualDisplayMonitorIndex, Mode=TwoWay}" />
+                        <NumberBox
+                            Grid.Column="2"
+                            Header="Durasi Slide (dtk)"
+                            Minimum="1"
+                            Maximum="60"
+                            SpinButtonPlacementMode="Compact"
+                            Value="{x:Bind ViewModel.ImageTimerSecondsDouble, Mode=TwoWay}" />
                     </Grid>
 
-                    <Grid ColumnSpacing="10" RowSpacing="4">
+                    <Grid ColumnSpacing="10" RowSpacing="2">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
@@ -349,11 +452,38 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <CheckBox Content="Gabung Qty Barang Sama" IsChecked="{x:Bind ViewModel.TambahJmlBrgSama, Mode=TwoWay}" />
-                        <CheckBox Grid.Column="1" Content="Blokir Harga Jual &lt; Modal" IsChecked="{x:Bind ViewModel.HargaLbhRendah, Mode=TwoWay}" />
-                        <CheckBox Grid.Row="1" Content="Buka Layar Pelanggan Otomatis" IsChecked="{x:Bind ViewModel.DualScreenEnabled, Mode=TwoWay}" />
-                        <CheckBox Grid.Row="1" Grid.Column="1" Content="Wajib Supervisor saat Retur" IsChecked="{x:Bind ViewModel.AlertRetur, Mode=TwoWay}" />
+                        <CheckBox Content="Ikuti Dual Display Server" IsChecked="{x:Bind ViewModel.DualDisplayFollowServer, Mode=TwoWay}" />
+                        <CheckBox Grid.Column="1" Content="Buka Layar Pelanggan" IsChecked="{x:Bind ViewModel.DualScreenEnabled, Mode=TwoWay}" />
+                        <CheckBox Grid.Column="2" Content="Tampilkan Slide Promo" IsChecked="{x:Bind ViewModel.ImagePreview, Mode=TwoWay}" />
+                        <CheckBox Grid.Row="1" Content="Mode Layar Sentuh" IsChecked="{x:Bind ViewModel.TouchMode, Mode=TwoWay}" />
+                        <CheckBox Grid.Row="1" Grid.Column="1" Content="Bunyi Beep Scan" IsChecked="{x:Bind ViewModel.ScanBeepEnabled, Mode=TwoWay}" />
+                        <CheckBox Grid.Row="1" Grid.Column="2" Content="Wajib PIN Retur (Lokal)" IsChecked="{x:Bind ViewModel.AlertRetur, Mode=TwoWay}" />
                     </Grid>
+
+                    <Border Padding="10,7" CornerRadius="6" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="1">
+                        <StackPanel Spacing="3">
+                            <TextBlock FontSize="11.5" FontWeight="SemiBold" Foreground="{ThemeResource BrandAccentBrush}" Text="Kebijakan Toko Aktif (Sinkron Terpusat dari BackOffice Utility)" />
+                            <Grid ColumnSpacing="12" RowSpacing="2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock FontSize="11" Text="{x:Bind ViewModel.PolicyBlockBelowCostText, Mode=OneWay}" />
+                                <TextBlock Grid.Column="1" FontSize="11" Text="{x:Bind ViewModel.PolicyMergeQtyText, Mode=OneWay}" />
+                                <TextBlock Grid.Row="1" FontSize="11" Text="{x:Bind ViewModel.PolicyProtectDeleteText, Mode=OneWay}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" FontSize="11" Text="{x:Bind ViewModel.PolicyPrintConfirmText, Mode=OneWay}" />
+                                <TextBlock Grid.Row="2" Grid.ColumnSpan="2" FontSize="11" Foreground="{ThemeResource ChartAxisTextBrush}" Text="{x:Bind ViewModel.PolicyTaxRoundingText, Mode=OneWay}" />
+                                <TextBlock Grid.Row="3" FontSize="11" Foreground="{ThemeResource ChartAxisTextBrush}" Text="{x:Bind ViewModel.PolicyFeaturesSyncText, Mode=OneWay}" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" FontSize="11" Foreground="{ThemeResource ChartAxisTextBrush}" Text="{x:Bind ViewModel.PolicySearchCustomerSyncText, Mode=OneWay}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Border>
         </Grid>

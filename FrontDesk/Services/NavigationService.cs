@@ -26,11 +26,23 @@ public sealed class NavigationService : INavigationService
 
     private void OnWindowClosing() => WindowClosing?.Invoke();
 
-    public bool NavigateToLogin() => _frame?.Navigate(typeof(LoginPage)) ?? false;
+    public bool NavigateToLogin()
+    {
+        App.ReturnToLoginWindow();
+        return true;
+    }
 
     public bool NavigateToPos() => _frame?.Navigate(typeof(PosPage)) ?? false;
 
-    public void ToggleTheme() => _window?.ToggleTheme();
+    public void ToggleTheme()
+    {
+        if (_window is not null && App.MainWindow is not null)
+        {
+            _window.ToggleTheme();
+            return;
+        }
+        App.LoginWindow?.ToggleTheme();
+    }
 
     public void ToggleFullScreen() => _window?.ToggleFullScreen();
 

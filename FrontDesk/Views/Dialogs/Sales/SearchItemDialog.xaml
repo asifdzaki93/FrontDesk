@@ -23,17 +23,25 @@
         <!--  Search Bar  -->
         <Grid ColumnSpacing="8">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="130" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <ComboBox
+                MinHeight="46"
+                HorizontalAlignment="Stretch"
+                ItemsSource="{x:Bind ViewModel.SearchByOptions}"
+                SelectedItem="{x:Bind ViewModel.SelectedSearchBy, Mode=TwoWay}"
+                ToolTipService.ToolTip="Filter pencarian (default mengikuti SETING.ID_PENCARIAN)" />
             <TextBox
                 x:Name="SearchBox"
+                Grid.Column="1"
                 Style="{StaticResource PosLargeSearchBoxStyle}"
                 PlaceholderText="Ketik nama / kode / barcode (kosong = produk terlaris)..."
                 Text="{x:Bind ViewModel.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                 TextChanged="OnSearchBoxTextChanged" />
             <Button
-                Grid.Column="1"
+                Grid.Column="2"
                 MinHeight="46"
                 Padding="20,6"
                 FontSize="15"
@@ -103,7 +111,12 @@
                     Style="{StaticResource SubtleCardStyle}"
                     Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
-                        <FontIcon HorizontalAlignment="Center" FontSize="30" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE71D;" />
+                        <Image
+                            Width="48"
+                            Height="48"
+                            HorizontalAlignment="Center"
+                            Source="ms-appx:///Assets/Visuals/Fluent3D/magnifying_glass_3d.png"
+                            Stretch="Uniform" />
                         <TextBlock HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold" Text="Barang Tidak Ditemukan" />
                         <TextBlock HorizontalAlignment="Center" FontSize="12.5" Foreground="{ThemeResource ChartAxisTextBrush}" Text="Coba kata kunci nama, kode, atau barcode lain." />
                     </StackPanel>
@@ -263,6 +276,13 @@
                                     Text="{x:Bind ViewModel.PreviewBonusText, Mode=OneWay}" />
                             </Border>
                         </StackPanel>
+                        <TextBlock
+                            FontSize="11.5"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource BrandAccentBrush}"
+                            Text="{x:Bind ViewModel.PreviewWholesaleText, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind ViewModel.HasPreviewWholesale, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                     </StackPanel>
 
                     <!--  Hero Price Card  -->

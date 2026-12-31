@@ -13,7 +13,7 @@
 
     <Grid
         Width="{StaticResource WideDialogWidth}"
-        Height="{StaticResource CompactDialogMaxHeight}"
+        Height="{StaticResource StandardDialogContentHeight}"
         RowSpacing="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -46,8 +46,8 @@
 
         <Grid Grid.Row="2" ColumnSpacing="14">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.35*" />
-                <ColumnDefinition Width="1*" />
+                <ColumnDefinition Width="1.1*" />
+                <ColumnDefinition Width="1.25*" />
             </Grid.ColumnDefinitions>
 
             <Border Padding="2" Style="{StaticResource CardContainerStyle}">
@@ -76,35 +76,177 @@
                 </ListView>
             </Border>
 
-            <StackPanel Grid.Column="1" Spacing="10">
-                <Border Style="{StaticResource PaperReceiptCardStyle}" Padding="14">
-                    <StackPanel Spacing="4">
-                        <TextBlock FontSize="10" FontWeight="Bold" Foreground="{ThemeResource PaperTextBrush}" Text="PREVIEW LABEL" />
-                        <TextBlock FontSize="14.5" FontWeight="Bold" Foreground="{ThemeResource PaperTextBrush}" Text="{x:Bind ViewModel.TagNameText, Mode=OneWay}" TextWrapping="Wrap" />
-                        <TextBlock FontSize="11.5" Foreground="{ThemeResource PaperTextBrush}" Text="{x:Bind ViewModel.TagCodeText, Mode=OneWay}" />
-                        <TextBlock FontSize="24" FontWeight="Bold" Foreground="{ThemeResource PaperTextBrush}" Typography.NumeralAlignment="Tabular" Text="{x:Bind ViewModel.TagPriceText, Mode=OneWay}" />
-                    </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="8">
+                <!--  Pratinjau Real Hasil PDF (Identik Output Cetak BackOffice / KasirApiService)  -->
+                <Border
+                    Padding="10"
+                    CornerRadius="8"
+                    Background="{ThemeResource CardSubtleBrush}"
+                    BorderBrush="{ThemeResource CardBorderBrush}"
+                    BorderThickness="1">
+                    <Grid RowSpacing="5">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="156" />
+                        </Grid.RowDefinitions>
+
+                        <Grid>
+                            <TextBlock
+                                FontSize="11"
+                                FontWeight="Bold"
+                                Foreground="{ThemeResource ChartAxisTextBrush}"
+                                Text="PRATINJAU HASIL CETAK NYATA (PDF)" />
+                            <TextBlock
+                                x:Name="PreviewSpecText"
+                                HorizontalAlignment="Right"
+                                FontSize="11"
+                                Foreground="{ThemeResource BrandAccentBrush}"
+                                Text="70×37 mm · Price Tag" />
+                        </Grid>
+
+                        <Grid Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Border
+                                Padding="2"
+                                CornerRadius="4"
+                                Background="#FFFFFF"
+                                BorderBrush="#CBD5E1"
+                                BorderThickness="1">
+                                <Image
+                                    x:Name="PreviewLabelImage"
+                                    MaxHeight="150"
+                                    Stretch="Uniform" />
+                            </Border>
+
+                            <StackPanel
+                                x:Name="PreviewFallbackPanel"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Padding="16,10"
+                                Spacing="3"
+                                Visibility="Collapsed">
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    FontSize="13"
+                                    FontWeight="Bold"
+                                    Text="{x:Bind ViewModel.TagNameText, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    FontSize="11.5"
+                                    Foreground="{ThemeResource ChartAxisTextBrush}"
+                                    Text="{x:Bind ViewModel.TagCodeText, Mode=OneWay}" />
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    FontSize="20"
+                                    FontWeight="Bold"
+                                    Text="{x:Bind ViewModel.TagPriceText, Mode=OneWay}" />
+                            </StackPanel>
+
+                            <ProgressRing
+                                x:Name="PreviewLoadingRing"
+                                Width="28"
+                                Height="28"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                IsActive="False"
+                                Visibility="Collapsed" />
+                        </Grid>
+                    </Grid>
                 </Border>
 
-                <ComboBox x:Name="TemplateCombo" HorizontalAlignment="Stretch" Header="Jenis Label">
-                    <ComboBoxItem Tag="pricetag_normal" Content="Price Tag Rak (Standar)" IsSelected="True" />
-                    <ComboBoxItem Tag="pricetag_compact" Content="Price Tag Rak (Ringkas)" />
-                    <ComboBoxItem Tag="pricetag_promo" Content="Price Tag Promosi" />
-                    <ComboBoxItem Tag="barcode_label" Content="Stiker Barcode Barang" />
-                </ComboBox>
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1*" />
+                        <ColumnDefinition Width="1.15*" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox
+                        x:Name="TemplateCombo"
+                        HorizontalAlignment="Stretch"
+                        Header="Jenis Label"
+                        SelectionChanged="OnPreviewOptionChanged">
+                        <ComboBoxItem Tag="pricetag_normal" Content="Price Tag Normal" IsSelected="True" />
+                        <ComboBoxItem Tag="pricetag_compact" Content="Price Tag Ringkas" />
+                        <ComboBoxItem Tag="pricetag_promo" Content="Price Tag Promo" />
+                        <ComboBoxItem Tag="barcode_label" Content="Label Barcode" />
+                    </ComboBox>
+                    <ComboBox
+                        x:Name="PresetCombo"
+                        Grid.Column="1"
+                        HorizontalAlignment="Stretch"
+                        Header="Ukuran / Preset Kertas"
+                        SelectionChanged="OnPreviewOptionChanged">
+                        <ComboBoxItem Tag="a4_3x8" Content="A4 3×8 (70×37 mm)" IsSelected="True" />
+                        <ComboBoxItem Tag="a4_3x7" Content="A4 3×7 (70×42.4 mm)" />
+                        <ComboBoxItem Tag="a4_4x10" Content="A4 4×10 (52.5×29.7 mm)" />
+                        <ComboBoxItem Tag="roll_1c_58x40" Content="Roll 1 Kolom 58×40 mm" />
+                        <ComboBoxItem Tag="roll_1c_50x30" Content="Roll 1 Kolom 50×30 mm" />
+                        <ComboBoxItem Tag="roll_1c_40x30" Content="Roll 1 Kolom 40×30 mm" />
+                        <ComboBoxItem Tag="roll_2c_40x30" Content="Roll 2 Kolom 40×30 mm" />
+                        <ComboBoxItem Tag="roll_2c_35x22" Content="Roll 2 Kolom 35×22 mm" />
+                        <ComboBoxItem Tag="roll_3c_33x15" Content="Roll 3 Kolom 33×15 mm" />
+                    </ComboBox>
+                </Grid>
 
-                <StackPanel Spacing="4">
-                    <NumberBox
-                        Header="Jumlah Label Dicetak"
-                        Minimum="1"
-                        Maximum="100"
-                        SpinButtonPlacementMode="Compact"
-                        Value="{x:Bind ViewModel.CopiesDouble, Mode=TwoWay}" />
-                    <TextBlock
-                        Style="{StaticResource FormErrorTextStyle}"
-                        Text="{x:Bind ViewModel.CopiesError, Mode=OneWay}"
-                        Visibility="{x:Bind ViewModel.CopiesError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
-                </StackPanel>
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="0.9*" />
+                        <ColumnDefinition Width="0.9*" />
+                        <ColumnDefinition Width="1*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2">
+                        <NumberBox
+                            Header="Jumlah Label"
+                            Minimum="1"
+                            Maximum="100"
+                            SpinButtonPlacementMode="Compact"
+                            Value="{x:Bind ViewModel.CopiesDouble, Mode=TwoWay}" />
+                        <TextBlock
+                            Style="{StaticResource FormErrorTextStyle}"
+                            Text="{x:Bind ViewModel.CopiesError, Mode=OneWay}"
+                            Visibility="{x:Bind ViewModel.CopiesError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
+                    </StackPanel>
+                    <ComboBox
+                        x:Name="CodeSourceCombo"
+                        Grid.Column="1"
+                        HorizontalAlignment="Stretch"
+                        Header="Sumber Kode"
+                        SelectionChanged="OnPreviewOptionChanged">
+                        <ComboBoxItem Tag="barcode" Content="Barcode" IsSelected="True" />
+                        <ComboBoxItem Tag="plu" Content="Kode / PLU" />
+                    </ComboBox>
+                    <ComboBox
+                        x:Name="TopInfoCombo"
+                        Grid.Column="2"
+                        HorizontalAlignment="Stretch"
+                        Header="Info Atas Stiker"
+                        IsEnabled="False"
+                        SelectionChanged="OnPreviewOptionChanged">
+                        <ComboBoxItem Tag="nama" Content="Nama Barang" IsSelected="True" />
+                        <ComboBoxItem Tag="alias" Content="Alias" />
+                        <ComboBoxItem Tag="barcode2" Content="Barcode 2" />
+                        <ComboBoxItem Tag="none" Content="Kosong" />
+                    </ComboBox>
+                </Grid>
+
+                <Grid ColumnSpacing="6" RowSpacing="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <CheckBox x:Name="ShowStoreCheck" Content="Toko" IsChecked="True" Checked="OnPreviewCheckChanged" Unchecked="OnPreviewCheckChanged" />
+                    <CheckBox x:Name="ShowNameCheck" Grid.Column="1" Content="Nama" IsChecked="True" Checked="OnPreviewCheckChanged" Unchecked="OnPreviewCheckChanged" />
+                    <CheckBox x:Name="ShowPriceCheck" Grid.Column="2" Content="Harga" IsChecked="True" Checked="OnPreviewCheckChanged" Unchecked="OnPreviewCheckChanged" />
+                    <CheckBox x:Name="ShowUnitCheck" Grid.Column="3" Content="Satuan" IsChecked="True" Checked="OnPreviewCheckChanged" Unchecked="OnPreviewCheckChanged" />
+                    <CheckBox x:Name="ShowPluCheck" Grid.Row="1" Content="PLU" IsChecked="True" Checked="OnPreviewCheckChanged" Unchecked="OnPreviewCheckChanged" />
+                    <CheckBox x:Name="ShowRackCheck" Grid.Row="1" Grid.Column="1" Content="Rak" IsChecked="True" Checked="OnPreviewCheckChanged" Unchecked="OnPreviewCheckChanged" />
+                    <CheckBox x:Name="ShowWholesaleCheck" Grid.Row="1" Grid.Column="2" Content="Grosir" IsChecked="False" Checked="OnPreviewCheckChanged" Unchecked="OnPreviewCheckChanged" />
+                </Grid>
 
                 <TextBlock
                     x:Name="TargetPrinterHint"

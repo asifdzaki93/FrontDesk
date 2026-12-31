@@ -108,6 +108,16 @@ public sealed partial class TerminalSettingsDialogViewModel : DialogViewModelBas
 
     public IReadOnlyList<string> InstalledPrinters { get; }
     public IReadOnlyList<string> PaperSizeOptions { get; } = ["80mm (40 Kolom)", "58mm (32 Kolom)"];
+    public IReadOnlyList<string> SerialBaudRateOptions { get; } = ["9600", "19200", "38400", "57600", "115200"];
+    public IReadOnlyList<string> DrawerPresetOptions { get; } =
+    [
+        "Epson / Umum (27,112,0,64,240)",
+        "Star Micronics (27,7,11,55,7)",
+        "Citizen / Bixolon (27,112,0,25,250)",
+        "Samsung / SRP (27,112,1,50,250)",
+        "Custom (Isi Manual)"
+    ];
+    public ObservableCollection<string> MonitorOptions { get; } = ["Monitor 1 (Utama)", "Monitor 2 (Pelanggan)", "Monitor 3"];
     public IReadOnlyList<string> DisplayScaleOptions { get; } =
     [
         "Standar (Duduk / Dekat ~50cm)",
@@ -125,6 +135,16 @@ public sealed partial class TerminalSettingsDialogViewModel : DialogViewModelBas
     [ObservableProperty] private int _selectedPaperSizeIndex;
     [ObservableProperty] private bool _cashierPrinterUsb;
     [ObservableProperty] private bool _printerConfirm;
+    [ObservableProperty] private bool _receiptEnabled;
+    [ObservableProperty] private bool _useServerPrintBehavior;
+    [ObservableProperty] private bool _localAutoPrint;
+    [ObservableProperty] private bool _localPrintLogoOnReceipt;
+    [ObservableProperty] private int _selectedReceiptBaudIndex = 4; // 115200
+
+    [ObservableProperty] private bool _drawerEnabled;
+    [ObservableProperty] private bool _drawerAutoOpenOnCash;
+    [ObservableProperty] private int _selectedDrawerPresetIndex;
+    [ObservableProperty] private int _selectedDrawerBaudIndex; // 9600
     [ObservableProperty] private string _portCashDrawer;
 
     [ObservableProperty]
@@ -133,33 +153,110 @@ public sealed partial class TerminalSettingsDialogViewModel : DialogViewModelBas
     [NotifyPropertyChangedFor(nameof(DrawerCodeError))]
     private string _drawerCodeCsv;
 
+    [ObservableProperty] private bool _vfdEnabled;
+    [ObservableProperty] private string _vfdPortName = "COM2";
+    [ObservableProperty] private int _selectedVfdBaudIndex; // 9600
+
+    [ObservableProperty] private double _labelCopiesDouble = 1.0;
+    [ObservableProperty] private bool _labelShowStoreName = true;
+    [ObservableProperty] private bool _labelShowName = true;
+    [ObservableProperty] private bool _labelShowPrice = true;
+    [ObservableProperty] private bool _labelShowUnit = true;
+    [ObservableProperty] private bool _labelShowPlu = true;
+    [ObservableProperty] private bool _labelShowRackCode = true;
+
     [ObservableProperty] private bool _tambahJmlBrgSama;
     [ObservableProperty] private bool _hargaLbhRendah;
     [ObservableProperty] private bool _dualScreenEnabled;
+    [ObservableProperty] private bool _dualDisplayFollowServer = true;
+    [ObservableProperty] private int _selectedDualDisplayMonitorIndex = 1;
+    [ObservableProperty] private bool _imagePreview = true;
+    [ObservableProperty] private double _imageTimerSecondsDouble = 5.0;
+    [ObservableProperty] private bool _scanBeepEnabled = true;
     [ObservableProperty] private bool _alertRetur;
     [ObservableProperty] private bool _touchMode;
     [ObservableProperty] private int _selectedDisplayScaleIndex;
 
+    public bool IsLocalPrintOverride => !UseServerPrintBehavior;
+
+    partial void OnUseServerPrintBehaviorChanged(bool value) =>
+        OnPropertyChanged(nameof(IsLocalPrintOverride));
+
+    partial void OnSelectedDrawerPresetIndexChanged(int value)
+    {
+        var code = value switch
+        {
+            0 => "27,112,0,64,240",
+            1 => "27,7,11,55,7",
+            2 => "27,112,0,25,250",
+            3 => "27,112,1,50,250",
+            _ => null
+        };
+        if (code is not null && !string.Equals(DrawerCodeCsv?.Trim(), code, StringComparison.Ordinal))
+            DrawerCodeCsv = code;
+    }
+
     public string ApiUrlError => GetFieldError(nameof(ApiBaseUrl));
     public string DrawerCodeError => GetFieldError(nameof(DrawerCodeCsv));
 
-    public TerminalSettingsDialogViewModel(IKasirApiClient api, IHardwareBridgeService hardware, TerminalSettings settings)
+    // Kebijakan terpusat dari BackOffice (read-only status di terminal)
+    public string PolicyBlockBelowCostText { get; }
+    public string PolicyMergeQtyText { get; }
+    public string PolicyProtectDeleteText { get; }
+    public string PolicyPrintConfirmText { get; }
+    public string PolicyTaxRoundingText { get; }
+    public string PolicyFeaturesSyncText { get; }
+    public string PolicySearchCustomerSyncText { get; }
+
+    public TerminalSettingsDialogViewModel(
+        IKasirApiClient api,
+        IHardwareBridgeService hardware,
+        TerminalSettings settings,
+        StoreRuntimeSettings? storeSettings = null)
     {
         _api = api;
         _hardware = hardware;
         _settings = settings;
         InstalledPrinters = hardware.GetInstalledPrinters();
 
+        var ss = storeSettings ?? new StoreRuntimeSettings();
+        PolicyBlockBelowCostText = $"Blokir Jual < Modal: {(ss.BlockBelowCost ? "Aktif" : "Nonaktif")}";
+        PolicyMergeQtyText = $"Gabung Qty Sama: {(ss.UpdateJmlBarangSama ? "Aktif" : "Pisah Baris")}";
+        PolicyProtectDeleteText = $"Proteksi Hapus Kasir: {(ss.ProteksiDeleteKasir ? "Wajib PIN" : "Tanpa PIN")}";
+        PolicyPrintConfirmText = $"Struk Server: {(ss.AutoCetakStruk ? "Auto-Cetak" : (ss.KonfirmasiCetak ? "Konfirmasi" : "Manual"))}  •  Logo: {(ss.CetakLogoStruk ? "Ya" : "Tidak")}";
+        PolicyTaxRoundingText = $"PPN Default: {ss.PpnPersen:0.##}%  •  Pembulatan: {(ss.Pembulatan > 1m ? $"Rp {ss.Pembulatan:N0} ({ss.ModePembulatan})" : "Nonaktif")}";
+        PolicyFeaturesSyncText = $"Multi-Satuan: {(ss.AktifMultiSatuan ? "Aktif" : "Nonaktif")}  •  Grosir: {(ss.TampilHrgGrosir ? "Tampil" : "Sembunyi")}  •  BHP: {(ss.TampilBhpTransaksi ? "Prompt" : "Tidak")}";
+        PolicySearchCustomerSyncText = $"Cari: {ss.IdPencarian} (Maks {ss.MaxCari})  •  Default Pelanggan: {ss.PelangganDefault}  •  Member: {(int)ss.MasaAktifMemberBulan} bln";
+
         _apiBaseUrl = settings.ApiBaseUrl;
         _printerName = settings.PrinterName;
         _selectedPaperSizeIndex = settings.ReceiptColumns <= 32 ? 1 : 0;
         _cashierPrinterUsb = settings.CashierPrinterUSB;
         _printerConfirm = settings.PrinterConfirm;
+        _receiptEnabled = settings.ReceiptEnabled;
+        _useServerPrintBehavior = settings.UseServerPrintBehavior;
+        _localAutoPrint = settings.LocalAutoPrint;
+        _localPrintLogoOnReceipt = settings.LocalPrintLogoOnReceipt;
+        _drawerEnabled = settings.DrawerEnabled;
+        _drawerAutoOpenOnCash = settings.DrawerAutoOpenOnCash;
         _portCashDrawer = settings.PortCashDrawer;
         _drawerCodeCsv = string.Join(",", settings.CashDrawerCode);
+        _selectedDrawerPresetIndex = _drawerCodeCsv switch
+        {
+            "27,112,0,64,240" => 0,
+            "27,7,11,55,7" => 1,
+            "27,112,0,25,250" => 2,
+            "27,112,1,50,250" => 3,
+            _ => 4
+        };
         _tambahJmlBrgSama = settings.TambahJmlBrgSama;
         _hargaLbhRendah = settings.HargaLbhRendah;
         _dualScreenEnabled = settings.DualScreenEnabled;
+        _dualDisplayFollowServer = settings.DualDisplayFollowServer;
+        _selectedDualDisplayMonitorIndex = Math.Max(0, settings.DualDisplayMonitorIndex);
+        _imagePreview = settings.ImagePreview;
+        _imageTimerSecondsDouble = Math.Clamp(settings.ImageTimerSeconds, 1, 60);
+        _scanBeepEnabled = settings.ScanBeepEnabled;
         _alertRetur = settings.AlertRetur;
         _touchMode = settings.TouchMode;
         _selectedDisplayScaleIndex = Math.Clamp((int)settings.DisplayScale, 0, 2);
@@ -234,13 +331,24 @@ public sealed partial class TerminalSettingsDialogViewModel : DialogViewModelBas
         _settings.ApiBaseUrl = ApiBaseUrl.Trim().TrimEnd('/');
         _settings.PrinterName = PrinterName?.Trim() ?? string.Empty;
         _settings.ReceiptColumns = SelectedPaperSizeIndex == 1 ? 32 : 40;
+        _settings.ReceiptEnabled = ReceiptEnabled;
+        _settings.UseServerPrintBehavior = UseServerPrintBehavior;
+        _settings.LocalAutoPrint = LocalAutoPrint;
+        _settings.LocalPrintLogoOnReceipt = LocalPrintLogoOnReceipt;
         _settings.CashierPrinterUSB = CashierPrinterUsb;
         _settings.PrinterConfirm = PrinterConfirm;
+        _settings.DrawerEnabled = DrawerEnabled;
+        _settings.DrawerAutoOpenOnCash = DrawerAutoOpenOnCash;
         _settings.PortCashDrawer = string.IsNullOrWhiteSpace(PortCashDrawer) ? "USB1" : PortCashDrawer.Trim();
         _settings.CashDrawerCode = parsedCode;
         _settings.TambahJmlBrgSama = TambahJmlBrgSama;
         _settings.HargaLbhRendah = HargaLbhRendah;
         _settings.DualScreenEnabled = DualScreenEnabled;
+        _settings.DualDisplayFollowServer = DualDisplayFollowServer;
+        _settings.DualDisplayMonitorIndex = Math.Max(0, SelectedDualDisplayMonitorIndex);
+        _settings.ImagePreview = ImagePreview;
+        _settings.ImageTimerSeconds = double.IsNaN(ImageTimerSecondsDouble) ? 5 : Math.Clamp((int)Math.Round(ImageTimerSecondsDouble), 1, 60);
+        _settings.ScanBeepEnabled = ScanBeepEnabled;
         _settings.AlertRetur = AlertRetur;
         _settings.TouchMode = TouchMode;
         _settings.DisplayScale = (PosDisplayScale)Math.Clamp(SelectedDisplayScaleIndex, 0, 2);
@@ -273,6 +381,7 @@ public sealed partial class PriceTagDialogViewModel : DialogViewModelBase
     private readonly IKasirApiClient _api;
     private readonly IHardwareBridgeService _hardware;
     private readonly TerminalSettings _terminal;
+    private readonly StoreRuntimeSettings _storeSettings;
 
     public ObservableCollection<PriceTagItemRowVm> Results { get; } = [];
 
@@ -292,11 +401,18 @@ public sealed partial class PriceTagDialogViewModel : DialogViewModelBase
 
     public string CopiesError => GetFieldError(nameof(CopiesDouble));
 
-    public PriceTagDialogViewModel(IKasirApiClient api, IHardwareBridgeService hardware, TerminalSettings terminal)
+    public PriceTagDialogViewModel(
+        IKasirApiClient api,
+        IHardwareBridgeService hardware,
+        TerminalSettings terminal,
+        StoreRuntimeSettings? storeSettings = null,
+        int defaultCopies = 1)
     {
         _api = api;
         _hardware = hardware;
         _terminal = terminal;
+        _storeSettings = storeSettings ?? new StoreRuntimeSettings();
+        _copiesDouble = Math.Clamp(defaultCopies, 1, 100);
         ErrorsChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CopiesDouble))
@@ -324,7 +440,9 @@ public sealed partial class PriceTagDialogViewModel : DialogViewModelBase
         IsBusy = true;
         try
         {
-            var r = await _api.SearchItemsAsync(Query?.Trim() ?? string.Empty, 40, DialogToken);
+            int maxCari = Math.Clamp(_storeSettings.MaxCari <= 0 ? 100 : _storeSettings.MaxCari, 10, 500);
+            string? searchBy = _storeSettings.IdPencarian is "NAMA" or "KODE" or "BARCODE" ? _storeSettings.IdPencarian : null;
+            var r = await _api.SearchItemsAsync(Query?.Trim() ?? string.Empty, maxCari, searchBy, DialogToken);
             Results.Clear();
             if (r.Success && r.Data is not null)
             {

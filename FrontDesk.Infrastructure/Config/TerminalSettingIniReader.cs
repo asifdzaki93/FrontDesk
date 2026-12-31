@@ -63,6 +63,11 @@ public static class TerminalSettingIniReader
                     case "AlertRetur": settings.AlertRetur = val == "1"; break;
                     case "HargaLbhRendah": settings.HargaLbhRendah = val == "1"; break;
                     case "LAYAR": settings.DualScreenEnabled = val == "1"; break;
+                    case "ImagePreview": settings.ImagePreview = val != "0"; break;
+                    case "ImageTimer":
+                        if (int.TryParse(val, out int sec) && sec >= 1)
+                            settings.ImageTimerSeconds = Math.Clamp(sec, 1, 60);
+                        break;
                     case "PortCashDrawer":
                         if (!string.IsNullOrEmpty(val)) settings.PortCashDrawer = val;
                         break;
@@ -94,6 +99,34 @@ public static class TerminalSettingIniReader
                     case "DisplayScale":
                         if (Enum.TryParse<PosDisplayScale>(val, ignoreCase: true, out var parsedScale))
                             settings.DisplayScale = parsedScale;
+                        break;
+                    case "DualDisplayMonitorIndex":
+                        if (int.TryParse(val, out int monIdx) && monIdx >= 0)
+                            settings.DualDisplayMonitorIndex = monIdx;
+                        break;
+                    case "DualDisplayFollowServer":
+                        settings.DualDisplayFollowServer = val != "0";
+                        break;
+                    case "ScanBeepEnabled":
+                        settings.ScanBeepEnabled = val != "0";
+                        break;
+                    case "UseServerPrintBehavior":
+                        settings.UseServerPrintBehavior = val != "0";
+                        break;
+                    case "LocalAutoPrint":
+                        settings.LocalAutoPrint = val != "0";
+                        break;
+                    case "LocalPrintLogoOnReceipt":
+                        settings.LocalPrintLogoOnReceipt = val == "1";
+                        break;
+                    case "ReceiptEnabled":
+                        settings.ReceiptEnabled = val != "0";
+                        break;
+                    case "DrawerEnabled":
+                        settings.DrawerEnabled = val != "0";
+                        break;
+                    case "DrawerAutoOpenOnCash":
+                        settings.DrawerAutoOpenOnCash = val != "0";
                         break;
                 }
             }
@@ -131,6 +164,8 @@ public static class TerminalSettingIniReader
             AlertRetur={(s.AlertRetur ? 1 : 0)}
             HargaLbhRendah={(s.HargaLbhRendah ? 1 : 0)}
             LAYAR={(s.DualScreenEnabled ? 1 : 0)}
+            ImagePreview={(s.ImagePreview ? 1 : 0)}
+            ImageTimer={Math.Clamp(s.ImageTimerSeconds, 1, 60)}
             PortCashDrawer={s.PortCashDrawer}
             CashDrawerCode={string.Join(",", s.CashDrawerCode)}
             AKTIF_FAKTUR_MINI={(s.ReceiptColumns <= 32 ? 1 : 0)}
@@ -141,6 +176,15 @@ public static class TerminalSettingIniReader
             ReceiptColumns={s.ReceiptColumns}
             TouchMode={(s.TouchMode ? 1 : 0)}
             DisplayScale={s.DisplayScale}
+            DualDisplayMonitorIndex={s.DualDisplayMonitorIndex}
+            DualDisplayFollowServer={(s.DualDisplayFollowServer ? 1 : 0)}
+            ScanBeepEnabled={(s.ScanBeepEnabled ? 1 : 0)}
+            UseServerPrintBehavior={(s.UseServerPrintBehavior ? 1 : 0)}
+            LocalAutoPrint={(s.LocalAutoPrint ? 1 : 0)}
+            LocalPrintLogoOnReceipt={(s.LocalPrintLogoOnReceipt ? 1 : 0)}
+            ReceiptEnabled={(s.ReceiptEnabled ? 1 : 0)}
+            DrawerEnabled={(s.DrawerEnabled ? 1 : 0)}
+            DrawerAutoOpenOnCash={(s.DrawerAutoOpenOnCash ? 1 : 0)}
             """;
 
         var tempPath = path + ".tmp";

@@ -52,7 +52,8 @@ public sealed class PosCoreTests
         var calc = PosCalculator.ComputeSetoran(200000m, 800000m, [500000m, 450000m], [50000m]);
         Assert.Equal(950000m, calc.TotalTunaiFisik);
         Assert.Equal(50000m, calc.TotalPengeluaran);
-        Assert.Equal(1000000m, calc.TotalUangSetoran);
+        Assert.Equal(950000m, calc.TotalUangSetoran);
+        Assert.Equal(950000m, calc.ExpectedDrawer);
         Assert.Equal(0m, calc.Selisih);
     }
 
@@ -184,5 +185,35 @@ public sealed class PosCoreTests
         Assert.Equal((null, "*5"), PosCalculator.ParseBarcodeInput("*5"));
         Assert.Equal((null, "899123456"), PosCalculator.ParseBarcodeInput("899123456"));
         Assert.Equal((null, "ABC*123"), PosCalculator.ParseBarcodeInput("ABC*123"));
+    }
+
+    [Fact]
+    public void ComputeTotalsBreakdown_AppliesPpnAndAllRoundingModes()
+    {
+        // Subtotal 100.000 - Diskon 10% (10.000) = DPP 90.000; + PPN 11% (9.900) = 99.900; + BiayaLain 140 = 100.040
+        var keAtas = PosCalculator.ComputeTotalsBreakdown(100000m, 10m, 0m, 11m, 140m, 0m, 0m, 100m, "KEATAS");
+        Assert.Equal(90000m, keAtas.DppNet);
+        Assert.Equal(9900m, keAtas.PpnNominal);
+        Assert.Equal(100100m, keAtas.GrandTotal);
+        Assert.Equal(60m, keAtas.RoundingAdjustment);
+
+        var keBawah = PosCalculator.ComputeTotalsBreakdown(100000m, 10m, 0m, 11m, 140m, 0m, 0m, 100m, "KEBAWAH");
+        Assert.Equal(100000m, keBawah.GrandTotal);
+
+        var terdekat = PosCalculator.ComputeTotalsBreakdown(100000m, 10m, 0m, 11m, 140m, 0m, 0m, 100m, "TERDEKAT");
+        Assert.Equal(100000m, terdekat.GrandTotal);
+    }
+
+    [Fact]
+    public void EvaluateBelowCostLines_DetectsItemAndInvoiceDiscountErosion()
+    {
+        // Modal 9.500, harga jual 10.000 -> tanpa diskon faktur aman
+        var okLines = PosCalculator.EvaluateBelowCostLines([("Gula", 9500m, 2m, 20000m)], 0m, 0m, 0m);
+        Assert.Empty(okLines);
+
+        // Diskon faktur 10% -> neto 18.000 / 2 = 9.000 < modal 9.500 -> terdeteksi
+        var badLines = PosCalculator.EvaluateBelowCostLines([("Gula", 9500m, 2m, 20000m)], 10m, 0m, 0m);
+        Assert.Single(badLines);
+        Assert.Contains("Gula", badLines[0]);
     }
 }

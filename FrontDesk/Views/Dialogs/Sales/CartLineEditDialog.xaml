@@ -49,6 +49,7 @@
                     HorizontalAlignment="Stretch"
                     DisplayMemberPath="DisplayLabel"
                     Header="Satuan Jual"
+                    IsEnabled="{x:Bind ViewModel.CanChangeUnit, Mode=OneWay}"
                     ItemsSource="{x:Bind ViewModel.AvailableUnits}"
                     SelectedValue="{x:Bind ViewModel.SelectedUnitCode, Mode=TwoWay}"
                     SelectedValuePath="KodeSatuan" />
@@ -94,6 +95,48 @@
                         Text="{x:Bind ViewModel.PreviewSubtotalText, Mode=OneWay}" />
                 </StackPanel>
             </Border>
+
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.IsBelowCostViolation, Mode=OneWay}"
+                Message="{x:Bind ViewModel.BelowCostWarningText, Mode=OneWay}"
+                Severity="Warning"
+                Title="Peringatan Harga &lt; Modal"
+                Visibility="{x:Bind ViewModel.IsBelowCostViolation, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+            <CheckBox
+                Content="Setujui jual di bawah modal (Audit Log)"
+                IsChecked="{x:Bind ViewModel.AdminConfirmedBelowCost, Mode=TwoWay}"
+                Visibility="{x:Bind ViewModel.ShowAdminBelowCostConfirm, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+            <Border
+                Padding="10,8"
+                CornerRadius="8"
+                Background="{ThemeResource CardSubtleBrush}"
+                BorderBrush="{ThemeResource CardBorderBrush}"
+                BorderThickness="1"
+                Visibility="{x:Bind ViewModel.ShowSupervisorOverrideBox, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel Spacing="6">
+                    <TextBlock FontSize="12" FontWeight="SemiBold" Text="Otorisasi PIN Supervisor (Jual &lt; Modal)" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="1.2*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox PlaceholderText="ID Supervisor" Text="{x:Bind ViewModel.SupervisorUsrId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <PasswordBox Grid.Column="1" PlaceholderText="Kata Sandi" Password="{x:Bind ViewModel.SupervisorPassword, Mode=TwoWay}" />
+                        <Button Grid.Column="2" Command="{x:Bind ViewModel.VerifySupervisorOverrideCommand}" Content="Izinkan" Style="{StaticResource AccentButtonStyle}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <InfoBar
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasInfo, Mode=OneWay}"
+                Message="{x:Bind ViewModel.InfoMessage, Mode=OneWay}"
+                Severity="Success"
+                Visibility="{x:Bind ViewModel.HasInfo, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
 
             <InfoBar
                 IsClosable="False"

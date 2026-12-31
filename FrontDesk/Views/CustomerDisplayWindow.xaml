@@ -37,11 +37,12 @@
                         Opacity="0.85"
                         Spacing="10"
                         Visibility="{x:Bind BoolToVis(ViewModel.IsCartEmpty), Mode=OneWay}">
-                        <FontIcon
+                        <Image
+                            Width="72"
+                            Height="72"
                             HorizontalAlignment="Center"
-                            FontSize="48"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Glyph="&#xE7BF;" />
+                            Source="ms-appx:///Assets/Visuals/Fluent3D/shopping_cart_3d.png"
+                            Stretch="Uniform" />
                         <TextBlock
                             HorizontalAlignment="Center"
                             FontSize="20"

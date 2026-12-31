@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <Title>SIMPOS FrontDesk</Title>
@@ -7,7 +7,7 @@
     <Description>Aplikasi Kasir FrontDesk SIMPOS berbasis WinUI 3</Description>
     <Company>SIMPOS</Company>
     <NeutralLanguage>id-ID</NeutralLanguage>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <ApplicationIcon>Assets\Icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x86;x64;arm64</Platforms>
@@ -19,10 +19,16 @@
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
-    <EnableMsixTooling>false</EnableMsixTooling>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <PublishTrimmed>false</PublishTrimmed>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>FrontDesk</RootNamespace>
+    <DefineConstants>DISABLE_XAML_GENERATED_MAIN;SINGLE_INSTANCE;$(DefineConstants)</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(BuildingInsideVisualStudio)'!='True'">
+    <PublishProfile>Properties\PublishProfiles\win-$(Platform).pubxml</PublishProfile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -30,6 +36,7 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.6584" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.250916003" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="WinUIEx" Version="2.8.0" />
   </ItemGroup>
 
@@ -41,10 +48,31 @@
   <ItemGroup>
     <Content Include="Assets\Icon.ico" CopyToOutputDirectory="Always" />
     <Content Include="Assets\AppLogo.png" CopyToOutputDirectory="Always" />
+    <Content Include="Assets\Visuals\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
+
+  <!-- Jaring pengaman agar .xbf dan .pri selalu ikut tersalin ke PublishDir pada mode unpackaged -->
+  <Target Name="EnsureWinUIResourcesPublished" AfterTargets="Publish" Condition="'$(PublishDir)' != ''">
+    <ItemGroup>
+      <_FallbackXbf Include="$(OutDir)**\*.xbf" />
+      <_FallbackPri Include="$(OutDir)$(AssemblyName).pri" Condition="Exists('$(OutDir)$(AssemblyName).pri')" />
+      <_FallbackPri Include="$(OutDir)resources.pri" Condition="Exists('$(OutDir)resources.pri')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_FallbackXbf)" DestinationFiles="@(_FallbackXbf->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_FallbackPri)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>
+
+
+
+
+
+
+
+
+
 
